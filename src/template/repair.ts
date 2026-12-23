@@ -5,14 +5,14 @@ import type { Table } from "../core/table.ts";
 import { Aligner } from "./aligner.ts";
 import { WordCounter, weigh, weighElement } from "./edits.ts";
 import type { Edit } from "./edits.ts";
-import { brokenKey } from "./evaluate.ts";
+import { brokenKey } from "./match-keys.ts";
 import { Explainer, extents, misplaced, openPlaces } from "./explain.ts";
 import { reject } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
 import type { MatchPlace, TemplateDefinition, TemplateMatch } from "./match-types.ts";
 import type { Fact } from "./match-properties.ts";
 import { matchTemplates } from "./match.ts";
-import type { Budget, Extent } from "./matcher.ts";
+import type { Budget, Extent } from "./match-state.ts";
 import { assertMeaning } from "./preserve.ts";
 import { RepairWriter } from "./repair-writer.ts";
 import { StepWriter, joinEdits } from "./repair-steps.ts";
@@ -96,7 +96,7 @@ function align(
     if (cost === 0 && !misled) return { explainer, extent, end, cost, proposals: [] };
     if (misled && broken.length > 0) continue;
     const edits = joinEdits(facts.flatMap((fact) => (fact.kind === "edit" ? [fact] : [])));
-    const { fit, ...match } = explainer.explain(extent, end, facts);
+    const { fit, ...match } = explainer.explain(extent, end, facts, budget).match;
     const steps = new StepWriter(explainer, { fit, ...match }).steps(edits, facts);
     const repair: TemplateRepair = { ...match, steps, difference: cost / weight };
     const list = misled ? broken : fit === "conflict" ? conflicting : clean;
@@ -133,6 +133,12 @@ function propose(
   const explainers = definitions.map(
     (definition) => new Explainer(definition, places, schema.host),
   );
+  for (const { pattern } of explainers)
+    if (pattern.varying.length > 0)
+      reject(
+        pattern.varying,
+        "repairs do not reach across optional, repeated or computed parts yet",
+      );
   const budget: Budget = { steps: maxSteps };
   const search: Search = { budget, words: new WordCounter(), tolerance, room: maxRepairs + 1 };
   const found: Alignments[] = [];

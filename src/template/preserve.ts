@@ -1,7 +1,7 @@
 import { canonicalJson } from "../core/change-codec.ts";
 import { ROOT_ID } from "../core/table.ts";
 import type { Table } from "../core/table.ts";
-import type { ComponentNode, ContentItem } from "../core/types.ts";
+import type { ComponentNode, ContentItem, JsonObject } from "../core/types.ts";
 import { sameValue, scalarText } from "./answers.ts";
 import { TAGS, TemplateError, reject } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
@@ -12,7 +12,7 @@ import { isIsolated } from "./isolation.ts";
 import type { OwnerReads } from "./owners.ts";
 import type { TemplateInput } from "./resolved.ts";
 import type { Contribution } from "./contribution.ts";
-import type { ScopeReader } from "./scope.ts";
+import type { Interface } from "./interface.ts";
 
 type Evaluated = ReturnType<typeof evaluateTemplate>;
 
@@ -117,26 +117,45 @@ function compareInputs(old: Evaluated, next: Evaluated, site: string): void {
   if (detached !== undefined) reject(detached, "this would detach this binding");
 }
 
+/** Everything a scope and the items of its collections ask of their values. */
+function stated({ contract, collections }: Interface): JsonObject {
+  const items = [...collections].map(([path, { model }]) => [path, stated(model)] as const);
+  return { contract, items: Object.fromEntries(items) };
+}
+
+/** Uses with those inside repetitions, without the repetitions that no longer exist. */
+function remaining(items: readonly Contribution[], table: Table): Contribution[] {
+  return items.map(({ repeat, ...item }) => ({
+    ...item,
+    ...(repeat === undefined || !table.has(repeat) ? {} : { repeat }),
+    ...(item.items === undefined ? {} : { items: remaining(item.items, table) }),
+  }));
+}
+
+const flat = (items: readonly Contribution[], prefix = ""): Contribution[] =>
+  items.flatMap(({ items: inner, ...item }) => {
+    const path = prefix + item.path;
+    return [{ ...item, path }, ...flat(inner ?? [], `${path}.`)];
+  });
+
 /** A variable that disappears into a linked use may carry constraints that nothing else states. */
 function compareContracts(before: Table, after: Table, old: Evaluated, next: Evaluated): void {
-  const facts = (reader: ScopeReader, id: string): readonly Contribution[] =>
-    reader.contributions(id);
   const plain = (items: readonly Contribution[]): string =>
-    canonicalJson(items.map(({ path, facts: own }) => [path, own]));
+    canonicalJson(items.map(({ path, facts }) => [path, facts]));
   const uses = [...before.values()].filter(
     (row) => (row.tag === TAGS.use || isIsolated(row)) && after.has(row.id),
   );
+  const { interfaces, reader } = next.resolver;
   for (const id of [ROOT_ID, ...uses.map((row) => row.id)]) {
-    const earlier = facts(old.resolver.reader, id);
-    const later = facts(next.resolver.reader, id);
+    const own = remaining(old.resolver.reader.contributions(id), after);
+    const [earlier, later] = [flat(own), flat(reader.contributions(id))];
     if (plain(earlier) === plain(later)) continue;
-    const both = next.resolver.interfaces.typed(id, [...earlier, ...later]);
-    if (canonicalJson(both.contract) === canonicalJson(next.resolver.interfaces.model(id).contract))
-      continue;
+    const both = interfaces.typed(id, [...own, ...reader.contributions(id)]);
+    if (canonicalJson(stated(both)) === canonicalJson(stated(interfaces.model(id)))) continue;
     const kept = new Set(later.map(({ at }) => at));
-    const lost = new Map(
-      earlier.filter(({ at }) => !kept.has(at)).map(({ at, path }) => [at, path]),
-    );
+    const gone = earlier.filter(({ at }) => !kept.has(at));
+    const strict = gone.filter(({ facts }) => Object.keys(facts).length > 0);
+    const lost = new Map((strict.length > 0 ? strict : gone).map(({ at, path }) => [at, path]));
     throw new TemplateError(
       [...lost].map(([at, path]) => ({
         at,

@@ -81,18 +81,20 @@ test("T06 A converted match keeps the total that its content and other uses take
     shown(projectTemplate(current, contract), contract).replace(/ id="[^"]*"/gu, "");
   expect(text(linked)).toBe(text(table));
   expect(text(answer(linked, contract, { second: 40 }))).toContain("<p>42</p>");
-  // A template that computes a value is refused until alternatives are matched as well.
+  // A value that the template itself computes needs no answer.
   const deriving = draft(
     table,
     contract,
     (author) => author.compute("next", { add: [read("first"), { value: 1 }] }, region),
     "y",
   );
-  expect(() =>
-    matchTemplates(deriving, contract, [{ id: "pay", region }], {
-      at: { parent: ROOT_ID, index: 1 },
-    }),
-  ).toThrow("computed value cannot be matched yet");
+  const [derived] = matchTemplates(deriving, contract, [{ id: "pay", region }], {
+    at: { parent: ROOT_ID, index: 1 },
+  }).matches;
+  expect(derived?.inputs.map(({ path, state, value }) => [path, state, value])).toEqual([
+    ["first", "current", 3],
+    ["next", "computed", 4],
+  ]);
 });
 
 test("T02 A copy renames the keys that its choices and expressions give to a reference", () => {

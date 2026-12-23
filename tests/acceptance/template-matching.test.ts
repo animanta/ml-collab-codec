@@ -388,9 +388,4 @@ test("T05 Content under an open or failed condition is not matched as if it were
     at: { parent: ROOT_ID, index: 1 },
   });
   expect(cursor.mismatches[0]?.message).toContain("whose condition is still open");
-  // A template that contains a choice needs the search over alternatives in #87.
-  const nested = doc(
-    '<templateRegion id="r"><p id="p">x</p><templateRegion id="w"><script type="application/json">{"when":{"equals":[{"read":"net"},{"value":"y"}]}}</script><p id="q">y</p></templateRegion></templateRegion>',
-  );
-  expect(sites(() => search(nested, contract, [{ region: "r" }]))).toEqual(["w"]);
 });

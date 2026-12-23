@@ -15,6 +15,11 @@ export interface TemplateDefinition {
   readonly requires?: readonly VariableUse[];
   /** Values the caller already knows. They count toward `requires` where the match has none. */
   readonly facts?: JsonObject;
+  /**
+   * Collections, by path, whose items may be paired by position where nothing else tells them
+   * apart. Without this, such items stay unpaired.
+   */
+  readonly inOrder?: readonly string[];
 }
 
 /** A gap between stored children, or a code point offset inside a text run. */
@@ -52,7 +57,7 @@ export interface MatchCapture {
   readonly parts?: readonly CapturedPart[];
   /** Set when a property was recovered. The property may be absent. */
   readonly property?: { readonly node: string; readonly name: string };
-  /** The existing variable that already shows this content. */
+  /** The existing variable or repetition that already shows this content. */
   readonly variable?: SourceVariable;
   readonly value?: JsonValue;
 }
@@ -67,7 +72,7 @@ export interface SourceVariable {
 /** One input of the template and what the content says about it. */
 export interface MatchedInput {
   readonly path: string;
-  /** Constraints on the value, or undefined for document content. */
+  /** Constraints on the value, or undefined for document content and collections. */
   readonly contract: JsonObject | undefined;
   /**
    * - `proposed`: recovered from ordinary content. It is not an answer until accepted.
@@ -75,17 +80,97 @@ export interface MatchedInput {
    * - `unresolved`: corresponds to an existing variable without an answer.
    * - `missing`: nothing in the content supplies it.
    * - `conflict`: its uses disagree.
+   * - `computed`: the template derives it from other inputs, so it needs no answer.
+   * - `pending`: the template derives it, but one of those inputs is unknown.
+   * - `ambiguous`: a collection whose places show items that nothing tells apart.
    */
-  readonly state: "proposed" | "current" | "unresolved" | "missing" | "conflict";
+  readonly state:
+    | "proposed"
+    | "current"
+    | "unresolved"
+    | "missing"
+    | "conflict"
+    | "computed"
+    | "pending"
+    | "ambiguous";
+  /** For a collection, the known values of each item. */
   readonly value?: JsonValue;
   /** Recovered document content, without identities. */
   readonly content?: readonly ContentItem[];
+  /** The items of a collection, in the order in which the template would store them. */
+  readonly items?: readonly MatchedItem[];
+  /** Shown items whose place in the collection the evidence does not settle. */
+  readonly unpaired?: readonly UnpairedItem[];
   readonly variables: readonly SourceVariable[];
   readonly captures: readonly MatchCapture[];
 }
 
+/** One item of a collection and what the content says about it. */
+export interface MatchedItem {
+  /** The existing collection item that the content already shows. */
+  readonly item?: string;
+  /** Where the content shows it: once for each repetition whose items could be paired. */
+  readonly places: readonly ItemPlace[];
+  readonly inputs: readonly MatchedInput[];
+  readonly values: JsonObject;
+  readonly missing: readonly string[];
+  readonly conditions: readonly MatchedCondition[];
+}
+
+export interface ItemPlace {
+  /** The repetition of the template. */
+  readonly repeat: string;
+  /** Position among the items that this repetition shows. */
+  readonly position: number;
+  readonly start: ContentPosition;
+  readonly end: ContentPosition;
+  readonly rows: readonly string[];
+  /**
+   * Why this is the same item as in the other places. The first place has none, because it lists
+   * the items.
+   */
+  readonly evidence: readonly ItemEvidence[];
+}
+
+/**
+ * - `identity`: both show the same existing item.
+ * - `key`: a field that names or refers to an element has the same key.
+ * - `value`: a field shown in both places has the same value.
+ * - `only`: no other item is left.
+ * - `position`: the order agrees, and the definition lists the collection under `inOrder`.
+ */
+export interface ItemEvidence {
+  readonly kind: "identity" | "key" | "value" | "only" | "position";
+  /** The field of the item. */
+  readonly path?: string;
+  readonly value?: JsonValue;
+}
+
+export interface UnpairedItem {
+  readonly place: ItemPlace;
+  /** Indexes in `items` that fit equally well. */
+  readonly candidates: readonly number[];
+}
+
+/** A part that the template can leave out, and whether the content shows it. */
+export interface MatchedCondition {
+  /** The region of the template. */
+  readonly template: string;
+  readonly shown: boolean;
+  /**
+   * What the condition gives for the known values. While it is pending, `shown` constrains the
+   * inputs it waits for.
+   */
+  readonly state: "met" | "unmet" | "pending";
+  /** Unknown inputs of the template. An input of a repeated item has the collection in front. */
+  readonly waitingFor: readonly string[];
+}
+
 export interface MatchConflict {
+  /** An input of a repeated item has the path of its collection in front. */
   readonly path: string;
+  /** Indexes of the items concerned, from the outermost collection inward. */
+  readonly item?: readonly number[];
   readonly message: string;
   readonly captures: readonly MatchCapture[];
 }
@@ -112,6 +197,8 @@ export interface TemplateMatch {
   /** With `conflict` the structure fits, but no single set of inputs explains it. */
   readonly fit: "exact" | "conflict";
   readonly inputs: readonly MatchedInput[];
+  /** Conditions and alternatives inside the template, in document order, except those of items. */
+  readonly conditions: readonly MatchedCondition[];
   /** Every known value as one object, ready for a tool. Nothing is written to obtain it. */
   readonly values: JsonObject;
   /** Inputs the template needs that have no value yet, including unresolved ones. */

@@ -1,5 +1,5 @@
 import { COST, fits, tokenAt } from "./edits.ts";
-import type { Budget } from "./matcher.ts";
+import type { Budget } from "./match-state.ts";
 import type { Pattern, PatternUnit } from "./pattern.ts";
 import { isCut, isEdge, isUnitEdge, skipEmpty } from "./text-edges.ts";
 import type { Hole, Sequence } from "./units.ts";
@@ -29,12 +29,12 @@ interface End {
 /** Where a value may end, nearest first. Only text or, for document content, anything. */
 export function* valueEnds(
   pattern: Pattern,
-  { content, path }: Hole,
+  { content, path, instance }: Hole,
   place: Place,
   budget: Budget,
 ): Iterable<End> {
   const { source, at, limit } = place;
-  const { type } = pattern.contract(path);
+  const { type } = pattern.contract(instance, path);
   const short = !content && (type === "integer" || type === "number" || type === "boolean");
   const last = short ? Math.min(limit, at + SCALAR) : limit;
   let text = "";

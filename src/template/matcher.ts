@@ -1,55 +1,22 @@
 import type { SchemaProfile } from "../core/schema.ts";
+import { endsHere, followers } from "./followers.ts";
+import { fillings } from "./fillings.ts";
+import type { Frame } from "./followers.ts";
 import { PropertyMatcher } from "./match-properties.ts";
-import type { Fact, Taken, Trail } from "./match-properties.ts";
+import type { Fact, Trail } from "./match-properties.ts";
+import { beforeItem, mark } from "./marks.ts";
+import type { Budget, Extent, Failure } from "./match-state.ts";
 import type { Pattern, PatternUnit } from "./pattern.ts";
-import type { Element, Hole, Sequence } from "./units.ts";
-import {
-  describe,
-  isCut,
-  isEdge,
-  isUnitEdge,
-  linkAcross,
-  siteAt,
-  skipEmpty,
-} from "./text-edges.ts";
-
-/** One level of nesting. `up` continues after the element that contains it. */
-interface Frame {
-  readonly template: Sequence;
-  readonly units: readonly PatternUnit[];
-  readonly next: number;
-  readonly source: Sequence;
-  readonly at: number;
-  readonly up?: Frame;
-}
+import type { Choice, Element, Hole, Optional, Repeat, Sequence } from "./units.ts";
+import { describe, isEdge, siteAt, skipEmpty } from "./text-edges.ts";
 
 interface State {
   readonly frame: Frame;
   readonly trail: Trail | undefined;
   /** Template parts satisfied so far. The furthest failure explains a mismatch best. */
   readonly progress: number;
-}
-
-export interface Failure {
-  readonly kind: "structure" | "constraint" | "reference";
-  readonly progress: number;
-  readonly site: string;
-  readonly sequence: Sequence;
-  readonly at: number;
-  readonly path?: string;
-  readonly message: string;
-}
-
-export interface Budget {
-  steps: number;
-}
-
-/** Text or elements between two units of one sequence. */
-export interface Extent {
-  readonly sequence: Sequence;
-  readonly from: number;
-  /** The match may not read beyond this unit. */
-  readonly limit: number;
+  /** A repetition stopped here although the next item fits as well. Something has to follow. */
+  readonly short?: number;
 }
 
 /**
@@ -62,6 +29,10 @@ export class Matcher {
   private readonly properties: PropertyMatcher;
   /** A whole document has to be consumed to its end. */
   private whole = false;
+  /** Places at which another item of a repetition fits. */
+  private readonly continued = new Set<Trail>();
+  /** States that end a repetition. Everything that begins with one more item comes first. */
+  private readonly stopping = new WeakSet<State>();
 
   constructor(
     private readonly pattern: Pattern,
@@ -99,7 +70,13 @@ export class Matcher {
       }
       this.budget.steps -= 1;
       const end = this.advance(state);
-      if (end === undefined) continue;
+      if (end === undefined || end === state.short) continue;
+      if (end === this.extent.from && !this.whole) {
+        this.fail(state, end, this.pattern.sequence.owner, 0, {
+          message: "the template would show nothing here",
+        });
+        continue;
+      }
       const facts: Fact[] = [];
       for (let { trail } = state; trail !== undefined; trail = trail.previous)
         facts.push(trail.fact);
@@ -119,17 +96,27 @@ export class Matcher {
     if (unit.kind === "text") this.text(state, unit);
     else if (unit.kind === "element") this.element(state, unit);
     else if (unit.kind === "hole") this.hole(state, unit);
-    else
-      this.fail(state, frame.at, unit.link.site, progress, {
-        path: unit.link.path,
-        message: `${unit.link.path}: the template itself leaves this input of a linked use open`,
+    else if (unit.kind === "optional") this.optional(state, unit);
+    else if (unit.kind === "choice") this.choice(state, unit);
+    else if (unit.kind === "repeat") this.repeat(state, unit);
+    else {
+      const [site, name] =
+        unit.kind === "blank" ? [unit.link.site, unit.link.path] : [unit.site, undefined];
+      this.fail(state, frame.at, site, progress, {
+        ...(name === undefined ? {} : { path: name }),
+        message: `${name ?? site}: the template itself leaves this part of a linked use open`,
       });
+    }
     return undefined;
   }
 
-  private close({ frame, trail, progress }: State): number | undefined {
-    const { source, up } = frame;
-    const state = { frame, trail, progress };
+  private close(state: State): number | undefined {
+    const { frame, trail, progress } = state;
+    const { source, up, inline } = frame;
+    if (up !== undefined && inline !== undefined) {
+      this.closeInline(state, up, inline);
+      return undefined;
+    }
     if (up === undefined && !this.whole) {
       if (frame.at === this.limit(frame) || isEdge(source, frame.at)) return frame.at;
       this.fail(state, frame.at, frame.template.owner, progress, {
@@ -143,8 +130,115 @@ export class Matcher {
         message: `unexpected ${describe(source, at)} after the end of the template's content`,
       });
     else if (up === undefined) return at;
-    else this.stack.push({ frame: up, trail, progress: progress + 1 });
+    else this.stack.push({ ...state, frame: up, trail, progress: progress + 1 });
     return undefined;
+  }
+
+  /** An optional or repeated part has to show something. Only a selected alternative can be empty. */
+  private closeInline(state: State, up: Frame, inline: NonNullable<Frame["inline"]>): void {
+    const { at, source } = state.frame;
+    const { from, repeat } = inline;
+    if (at === from && up.chosen === undefined) return;
+    const next = { ...state, frame: { ...up, at } };
+    if (repeat === undefined) {
+      this.stack.push(next);
+      return;
+    }
+    const before = beforeItem(state.trail);
+    if (before !== undefined) this.continued.add(before);
+    this.stack.push({ ...next, trail: mark(state.trail, "itemEnd", repeat, source, at) });
+  }
+
+  /** Compare a part of the template with the content that follows, without entering an element. */
+  private enter(
+    state: State,
+    content: Sequence,
+    trail: Trail | undefined,
+    up: Frame,
+    repeat?: Repeat,
+  ): State {
+    const { source, at } = state.frame;
+    const units = this.pattern.units(content);
+    const inline = { from: at, ...(repeat === undefined ? {} : { repeat }) };
+    const frame: Frame = { template: content, units, next: 0, source, at, up, inline };
+    return { ...state, frame, trail };
+  }
+
+  private optional(state: State, unit: Optional): void {
+    const { frame, trail } = state;
+    const up = { ...frame, next: frame.next + 1 };
+    const branch = (shown: boolean): Trail => ({
+      fact: { kind: "branch", unit, shown },
+      previous: trail,
+    });
+    this.stack.push({ ...state, frame: up, trail: branch(false) });
+    this.stack.push(this.enter(state, unit.content, branch(true), up));
+  }
+
+  /** Every selection within the limits, in document order. */
+  private choice(state: State, unit: Choice): void {
+    const { frame, trail, progress } = state;
+    const { alternatives, least, most, loose } = unit;
+    const { chosen: begun = { next: 0, shown: [] }, ...place } = frame;
+    const { next, shown } = begun;
+    const alternative = alternatives[next];
+    if (alternative === undefined) {
+      if (shown.length < least && !loose) {
+        const names = alternatives.map(({ option }) => option).join(", ");
+        const found = describe(frame.source, frame.at, this.limit(frame));
+        const message = `${unit.path}: expected ${least > 1 ? least : "one"} of ${names} but found ${found}`;
+        // This says more than what the last alternative expected at the same place.
+        this.fail(state, frame.at, unit.site, progress + 0.5, { path: unit.path, message });
+        return;
+      }
+      const fact = { kind: "chosen", unit, shown } as const;
+      const after = { ...place, next: place.next + 1 };
+      this.stack.push({ ...state, frame: after, trail: { fact, previous: trail } });
+      return;
+    }
+    const branch = (selected: boolean): Trail => ({
+      fact: { kind: "branch", unit: alternative, shown: selected },
+      previous: trail,
+    });
+    const rest = (list: readonly string[]): Frame => ({
+      ...place,
+      chosen: { next: next + 1, shown: list },
+    });
+    this.stack.push({ ...state, frame: rest(shown), trail: branch(false) });
+    if (shown.length < most)
+      this.stack.push(
+        this.enter(state, alternative.content, branch(true), rest([...shown, alternative.site])),
+      );
+  }
+
+  /** Each item consumes content, so the number of items is bounded by the content. */
+  private repeat(state: State, unit: Repeat): void {
+    const { frame, trail } = state;
+    const { source, at } = frame;
+    const last = trail?.fact;
+    const continues = last !== undefined && "unit" in last && last.unit === unit;
+    const begun =
+      continues && (last.kind === "itemEnd" || last.kind === "run")
+        ? trail
+        : mark(trail, "run", unit, source, at);
+    if (begun === undefined) return;
+    if (this.stopping.has(state)) {
+      const shorter = this.continued.has(begun) && endsHere(this.pattern, frame, this.whole);
+      this.stack.push({
+        ...state,
+        frame: { ...frame, next: frame.next + 1 },
+        trail: mark(begun, "runEnd", unit, source, at),
+        ...(shorter ? { short: at } : {}),
+      });
+      return;
+    }
+    const stop = { ...state, trail: begun };
+    this.stopping.add(stop);
+    this.stack.push(stop);
+    if (skipEmpty(source, at) < this.limit(frame))
+      this.stack.push(
+        this.enter(state, unit.content, mark(begun, "item", unit, source, at), frame, unit),
+      );
   }
 
   private text(state: State, unit: Extract<PatternUnit, { kind: "text" }>): void {
@@ -200,79 +294,27 @@ export class Matcher {
 
   /** Try every end that the following template part allows, shortest first. */
   private hole(state: State, unit: Hole): void {
-    const { frame } = state;
+    const { frame, progress, trail } = state;
     const { source, at } = frame;
     const limit = this.limit(frame);
-    const found = at < limit ? source.units[at] : undefined;
-    const base = { kind: "taken", path: unit.path, site: unit.site } as const;
-    const advance = (to: number, fact: Taken): State =>
-      this.after(state, to, { fact, previous: state.trail }, 1);
-    if (typeof found === "object" && found.kind === "blank") {
-      const range = { sequence: source, from: at, to: at + 1 };
-      const reading =
-        found.link.answered && !unit.content ? this.pattern.readText(unit.path, "") : undefined;
-      if (reading !== undefined && "problem" in reading) {
-        this.constraint(state, unit, at, reading.problem);
-        return;
-      }
-      this.stack.push(advance(at + 1, { ...base, range, link: found.link, ...reading }));
-      return;
-    }
-    const ends: State[] = [];
-    let text = "";
-    for (let to = at + 1; to <= limit; to += 1) {
-      const last = source.units[to - 1];
-      if (typeof last === "string") text += last;
-      else if (!unit.content) break;
-      if (this.budget.steps <= 0) break;
-      this.budget.steps -= 1;
-      if (!this.mayEnd(state, at, to, limit)) continue;
-      const link = linkAcross(source, at, to);
-      const range = { sequence: source, from: at, to };
-      const fact = { ...base, range, ...(link === undefined ? {} : { link }) };
-      const reading = unit.content ? undefined : this.pattern.readText(unit.path, text);
-      if (reading !== undefined && "problem" in reading)
-        this.constraint(state, unit, at, reading.problem);
-      else ends.push(advance(to, { ...fact, ...reading }));
-    }
-    if (ends.length === 0)
-      this.fail(state, at, unit.site, state.progress, {
-        path: unit.path,
-        message: `${unit.path}: no ${unit.content ? "content" : "text"} fits here, found ${describe(source, at, limit)}`,
+    const place = { sequence: source, from: at, limit };
+    const following = followers(this.pattern, frame, this.whole);
+    const { found, problem: message } = fillings(this.pattern, this.budget, unit, place, following);
+    const { site, path } = unit;
+    if (message !== undefined)
+      this.record({ kind: "constraint", progress, site, sequence: source, at, path, message });
+    else if (found.length === 0)
+      this.fail(state, at, site, progress, {
+        path,
+        message: `${path}: no ${unit.content ? "content" : "text"} fits here, found ${describe(source, at, limit)}`,
       });
-    for (const end of ends.reverse()) this.stack.push(end);
-  }
-
-  private mayEnd({ frame }: State, from: number, to: number, limit: number): boolean {
-    const { source, units, next, up } = frame;
-    const following = units[next + 1];
-    const at = skipEmpty(source, to);
-    const unit = at < limit ? source.units[at] : undefined;
-    if (following === undefined && (up !== undefined || this.whole))
-      return at === source.units.length;
-    if (following?.kind === "text") return unit === following.points[0];
-    if (following?.kind === "element")
-      return (
-        typeof unit === "object" && unit.kind === "element" && unit.row.tag === following.row.tag
-      );
-    // Nothing fixed follows, so only the content itself can say where a value ends.
-    const edge = isEdge(source, to) || (following !== undefined && isUnitEdge(source, to));
-    return to === limit || (edge && isCut(source, from, to));
-  }
-
-  private after(state: State, at: number, trail: Trail | undefined, parts: number): State {
-    const { frame, progress } = state;
-    return { frame: { ...frame, next: frame.next + 1, at }, trail, progress: progress + parts };
+    for (const { fact, to } of found.reverse())
+      this.proceed(state, to, { fact, previous: trail }, 1);
   }
 
   private proceed(state: State, at: number, trail: Trail | undefined, parts: number): void {
-    this.stack.push(this.after(state, at, trail, parts));
-  }
-
-  private constraint(state: State, unit: Hole, at: number, message: string): void {
-    const { progress, frame } = state;
-    const { site, path } = unit;
-    this.record({ kind: "constraint", progress, site, sequence: frame.source, at, path, message });
+    const frame = { ...state.frame, next: state.frame.next + 1, at };
+    this.stack.push({ frame, trail, progress: state.progress + parts });
   }
 
   private fail(

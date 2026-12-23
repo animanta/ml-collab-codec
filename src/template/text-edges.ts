@@ -90,7 +90,14 @@ export function describe({ units }: Sequence, at: number, limit = units.length):
   const unit = at < limit ? units[at] : undefined;
   if (unit === undefined) return "the end of the content";
   if (typeof unit === "object" && unit.kind === "pending")
-    return `the region ${unit.site}, whose condition is still open`;
+    return unit.over === undefined
+      ? `the region ${unit.site}, whose condition is still open`
+      : `the repetition ${unit.site}, whose collection is not supplied`;
+  if (
+    typeof unit === "object" &&
+    (unit.kind === "optional" || unit.kind === "choice" || unit.kind === "repeat")
+  )
+    return "a part that the template can leave out";
   if (typeof unit === "object")
     return unit.kind === "element"
       ? `<${unit.row.tag}>`

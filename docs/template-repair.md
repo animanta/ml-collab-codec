@@ -115,6 +115,6 @@ pass that draft as `table` of the definition and match again. Keep the tool's
 - When the words after a text value are missing, its end is a guess. The first eight possible
   ends and the end of the content are tried.
 - Properties that name or refer to elements are reported and not changed.
-- Templates with choices, conditions inside them or computed values follow with
-  [#87](https://github.com/animanta/ml-collab-codec/issues/87), and repairs across alternatives and
-  collections with [#90](https://github.com/animanta/ml-collab-codec/issues/90).
+- A template with choices, repetitions, conditions inside it or computed values is
+  [matched](template-matching.md) exactly but not repaired. Repairs across alternatives and collections
+  follow in [#90](https://github.com/animanta/ml-collab-codec/issues/90).

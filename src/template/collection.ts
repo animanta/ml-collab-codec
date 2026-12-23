@@ -59,10 +59,38 @@ export function itemView(
 
 type Scalar = string | number | boolean;
 
+export interface OrderKey {
+  readonly value: Scalar | undefined;
+  /** Compare the text as an exact decimal. */
+  readonly decimal: boolean;
+}
+
 function compare(a: Scalar, b: Scalar, decimal: boolean): number {
   const [x, y] = decimal ? [parseDecimal(`${a}`), parseDecimal(`${b}`)] : [];
   if (x !== undefined && y !== undefined) return compareDecimals(x, y);
   return a === b ? 0 : a < b ? -1 : 1;
+}
+
+/** Zero for equal values. An item without the value comes after all others. */
+export function compareKeys(a: OrderKey, b: OrderKey, descending: boolean): number {
+  if (a.value === undefined || b.value === undefined)
+    return Number(a.value === undefined) - Number(b.value === undefined);
+  return compare(a.value, b.value, a.decimal) * (descending ? -1 : 1);
+}
+
+/** The value of an item at the path a repetition orders by. */
+export function orderKey(
+  repeat: TableNode,
+  { model, values }: Pick<Resolved, "model" | "values">,
+  definitions: JsonObject,
+): OrderKey {
+  const path = pathOf(repeat, "orderBy");
+  const found = resolveReference(contractAt(model, path), definitions);
+  const contract = isJsonObject(found) ? found : {};
+  const value = readPath(values, path);
+  if (model.content.has(path) || model.collections.has(path) || typeof value === "object")
+    reject(repeat.id, `${path}: items can be ordered only by a scalar value`, path);
+  return { value, decimal: contract["x-decimal"] === true };
 }
 
 /** Items in the order a repetition asks for. Ties and items without the value keep theirs. */
@@ -73,24 +101,8 @@ export function orderItems(
 ): readonly Resolved[] {
   const descending = repeat.props["descending"] === true;
   if (repeat.props["orderBy"] === undefined) return descending ? [...items].reverse() : items;
-  const path = pathOf(repeat, "orderBy");
-  const keyed = items.map((item) => {
-    const found = resolveReference(contractAt(item.model, path), definitions);
-    const contract = isJsonObject(found) ? found : {};
-    const value = readPath(item.values, path);
-    if (
-      item.model.content.has(path) ||
-      item.model.collections.has(path) ||
-      typeof value === "object"
-    )
-      reject(repeat.id, `${path}: items can be ordered only by a scalar value`, path);
-    return { item, value, decimal: contract["x-decimal"] === true };
-  });
-  return keyed
-    .sort((a, b) => {
-      if (a.value === undefined || b.value === undefined)
-        return Number(a.value === undefined) - Number(b.value === undefined);
-      return compare(a.value, b.value, a.decimal) * (descending ? -1 : 1);
-    })
+  return items
+    .map((item) => ({ item, key: orderKey(repeat, item, definitions) }))
+    .sort((a, b) => compareKeys(a.key, b.key, descending))
     .map(({ item }) => item);
 }

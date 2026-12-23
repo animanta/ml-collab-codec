@@ -6,15 +6,54 @@ import { TemplateAuthor } from "./author.ts";
 import type { TextRange } from "./author.ts";
 import { TAGS, isTemplateTag, reject, within } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
-import type { CapturedPart, ContentPosition, MatchedInput, TemplateMatch } from "./match-types.ts";
+import type {
+  CapturedPart,
+  ContentPosition,
+  MatchedInput,
+  MatchedItem,
+  TemplateMatch,
+} from "./match-types.ts";
 import { isIsolated } from "./isolation.ts";
 import { pathOf, prop } from "./rows.ts";
 
 /** Content that becomes an answer without losing its identity. */
 interface Move {
+  /** The element that gets the answer. */
+  readonly holder: string;
   readonly path: string;
   readonly parts: readonly CapturedPart[];
   readonly text: boolean;
+}
+
+/** Elements that stay as answers, and variables and repetitions that connections replace. */
+function accountedFor(inputs: readonly MatchedInput[]) {
+  const kept = new Set<string>();
+  const linked = new Set<string>();
+  const visit = ({ captures, contract, items }: MatchedInput): void => {
+    for (const { variable, parts = [] } of captures) {
+      if (variable !== undefined) linked.add(variable.site);
+      else if (contract === undefined && items === undefined)
+        for (const part of parts) if ("node" in part) kept.add(part.node);
+    }
+    for (const item of items ?? []) item.inputs.forEach(visit);
+  };
+  inputs.forEach(visit);
+  return { kept, linked };
+}
+
+/** A connection shares the existing items as they are, so it cannot add a field to them. */
+function refuseNewFields(path: string, items: readonly MatchedItem[]): void {
+  for (const { inputs } of items)
+    for (const input of inputs) {
+      const field = `${path}.${input.path}`;
+      if (input.variables.length > 0) continue;
+      if (input.items !== undefined) refuseNewFields(field, input.items);
+      const at = input.captures.flatMap(({ template, parts, property }) =>
+        parts === undefined && property === undefined ? [] : [template],
+      );
+      if (at.length > 0 && input.state === "proposed")
+        reject(at, `${field}: the existing collection does not show this field`, field);
+    }
 }
 
 /** Moves matched content into an element that shows a template with its own answers. */
@@ -48,19 +87,24 @@ export class Conversion {
 
   run(): string {
     this.checkElements();
-    const inputs = [...this.match.inputs].sort((a, b) => a.path.length - b.path.length);
-    const filled: string[] = [];
     const moves: Move[] = [];
-    for (const input of inputs) {
-      const whole = inputs.find((other) => other !== input && within(input.path, other.path));
-      if (whole !== undefined && filled.includes(whole.path)) this.checkMember(whole, input);
-      else if (this.fill(input, inputs, moves)) filled.push(input.path);
-    }
+    this.supply(this.holder, this.match.inputs, moves);
     // Later content first: splitting a run keeps the offsets of what precedes the split.
     const order = this.order();
     for (const move of moves.sort((a, b) => order(b) - order(a))) this.move(move);
     this.removeRest();
     return this.holder;
+  }
+
+  /** Supply the inputs of the template or of one new item. */
+  private supply(holder: string, found: readonly MatchedInput[], moves: Move[]): void {
+    const inputs = [...found].sort((a, b) => a.path.length - b.path.length);
+    const filled: string[] = [];
+    for (const input of inputs) {
+      const whole = inputs.find((other) => other !== input && within(input.path, other.path));
+      if (whole !== undefined && filled.includes(whole.path)) this.checkMember(whole, input);
+      else if (this.fill(holder, input, inputs, moves)) filled.push(input.path);
+    }
   }
 
   /** Both ends under one parent, so that the range is a run of siblings. */
@@ -123,19 +167,12 @@ export class Conversion {
 
   /** Existing template elements may only disappear when a connection takes their place. */
   private checkElements(): void {
-    const kept = new Set<string>();
-    const linked = new Set<string>();
-    for (const { captures, contract } of this.match.inputs)
-      for (const { variable, parts = [] } of captures) {
-        if (variable !== undefined) linked.add(variable.site);
-        else if (contract === undefined)
-          for (const part of parts) if ("node" in part) kept.add(part.node);
-      }
+    const { kept, linked } = accountedFor(this.match.inputs);
     const elements = new Set<string>();
     const visit = (row: TableNode): void => {
-      if (kept.has(row.id)) {
-        return;
-      }
+      if (kept.has(row.id)) return;
+      // Everything that a connected collection repeats belongs to its own repetition.
+      if (row.tag === TAGS.repeat && linked.has(row.id)) return;
       if (isTemplateTag(row.tag) && !linked.has(row.id))
         reject(row.id, "the conversion would discard this template element");
       elements.add(publicId(row) ?? row.id);
@@ -167,7 +204,8 @@ export class Conversion {
 
   /** Supply one input. Reports whether it now has an answer or a connection. */
   private fill(
-    { path, contract, variables, captures, value, state }: MatchedInput,
+    holder: string,
+    { path, contract, variables, captures, value, state, items }: MatchedInput,
     inputs: readonly MatchedInput[],
     moves: Move[],
   ): boolean {
@@ -179,12 +217,22 @@ export class Conversion {
           `${path}: corresponds to several variables, and only one can be connected`,
           path,
         );
-      this.add(TAGS.connection, { path, to: variable.path });
+      if (holder !== this.holder)
+        reject(variable.site, `${path}: a new item cannot stay connected to this variable`, path);
+      refuseNewFields(path, items ?? []);
+      this.add(holder, TAGS.connection, { path, to: variable.path });
       return true;
     }
-    if (state === "missing" || contract?.["const"] !== undefined) return false;
+    if (state === "missing" || state === "computed" || state === "pending") return false;
+    if (items !== undefined) {
+      const collection = this.add(holder, TAGS.collection, { path });
+      for (const { inputs: fields } of items)
+        this.supply(this.add(collection, TAGS.item, {}), fields, moves);
+      return true;
+    }
+    if (contract?.["const"] !== undefined) return false;
     if (contract === undefined) {
-      moves.push({ path, parts: captures[0]?.parts ?? [], text: false });
+      moves.push({ holder, path, parts: captures[0]?.parts ?? [], text: false });
       return true;
     }
     const alone = inputs.every((other) => other.path === path || !within(other.path, path));
@@ -192,16 +240,15 @@ export class Conversion {
     const runs = parts.flatMap((part) => ("run" in part ? [part] : []));
     // Moving the words keeps an edit that someone else makes to them meanwhile.
     if (alone && contract["type"] === "string" && runs.length > 0)
-      moves.push({ path, parts: runs, text: true });
-    else if (value !== undefined) this.author.setAnswer([this.holder], path, value);
+      moves.push({ holder, path, parts: runs, text: true });
+    else if (value !== undefined) this.author.setAnswer([holder], path, value);
     return true;
   }
 
-  private add(tag: string, props: Readonly<Record<string, string>>): string {
+  private add(parent: string, tag: string, props: Readonly<Record<string, string>>): string {
     const id = this.newId();
-    const index = this.builder.read(this.holder)?.children.length ?? 0;
-    this.builder.insertNode(this.holder, index, { id, tag, props });
-    return id;
+    const index = this.builder.read(parent)?.children.length ?? 0;
+    return this.builder.insertNode(parent, index, { id, tag, props });
   }
 
   /** Cut a range out of its run, which may itself be the rest of a run split at the start. */
@@ -213,18 +260,18 @@ export class Conversion {
     return from === shift ? id : this.builder.split(id, from - shift);
   }
 
-  private move({ path, parts, text }: Move): void {
-    const answer = this.add(TAGS.answer, { path });
+  private move({ holder, path, parts, text }: Move): void {
+    const answer = this.add(holder, TAGS.answer, { path });
     const ids = [...parts]
       .reverse()
       .map((part) => ("run" in part ? this.cut(part) : part.node))
       .reverse();
-    if (!text) this.connectOuter(ids);
+    if (!text) this.connectOuter(holder, ids);
     ids.forEach((id, index) => this.builder.moveNode(id, answer, index));
   }
 
   /** Variables inside moved content keep their owner through connections of the same name. */
-  private connectOuter(ids: readonly string[]): void {
+  private connectOuter(holder: string, ids: readonly string[]): void {
     const table = this.builder.current();
     const outer = new Map<string, string>();
     const elements = new Set<string>();
@@ -250,6 +297,8 @@ export class Conversion {
     const known = children(table, this.holder).flatMap((row) =>
       row.tag === TAGS.connection && pathOf(row) === pathOf(row, "to") ? [pathOf(row)] : [],
     );
+    if (outer.size > 0 && holder !== this.holder)
+      reject([...outer.values()], "an item cannot depend on variables outside it");
     if (outer.size > 0 && this.builder.read(this.holder)?.tag !== TAGS.use)
       reject([...outer.values()], "a copy cannot depend on variables outside it");
     for (const [path, site] of [...outer].sort(([a], [b]) => a.length - b.length)) {
@@ -257,7 +306,7 @@ export class Conversion {
         reject(site, `${path}: the template has its own input of this name`, path);
       if (known.some((prefix) => within(path, prefix))) continue;
       known.push(path);
-      this.add(TAGS.connection, { path, to: path });
+      this.add(holder, TAGS.connection, { path, to: path });
     }
   }
 

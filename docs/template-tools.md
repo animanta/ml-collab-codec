@@ -102,6 +102,6 @@ The tests named T07 in `template-screenplay.test.ts` hold the evidence.
 ## Limits
 
 - The dialogue is matched one line at a time and stored as one isolated copy for each line. One
-  match for the whole scene and an ordered collection follow with
-  [#87](https://github.com/animanta/ml-collab-codec/issues/87).
+  match for a run of lines and an ordered collection are possible since
+  [#87](https://github.com/animanta/ml-collab-codec/issues/87), and this host does not use them yet.
 - The host keeps its jobs in memory. A real one has to store them.

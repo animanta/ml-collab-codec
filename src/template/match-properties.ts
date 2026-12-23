@@ -4,17 +4,23 @@ import type { SchemaProfile } from "../core/schema.ts";
 import type { JsonObject, JsonValue } from "../core/types.ts";
 import type { Pattern } from "./pattern.ts";
 import type { Edit } from "./edits.ts";
-import type { BoundProperty, Element, Link, Sequence } from "./units.ts";
+import type { Rule } from "./rules.ts";
+import type { BoundProperty, Choice, Element, Link, Optional, Repeat, Sequence } from "./units.ts";
 
 /** Content a hole took, or a property that a binding took. */
 export interface Taken {
   readonly kind: "taken";
   readonly path: string;
+  /** Scope of the template that owns the path. */
+  readonly instance: readonly string[];
   readonly site: string;
   readonly value?: JsonValue;
   readonly link?: Link;
+  readonly rule?: Rule;
   readonly range?: { readonly sequence: Sequence; readonly from: number; readonly to: number };
   readonly property?: { readonly node: string; readonly name: string };
+  /** The property names or refers to an element. */
+  readonly role?: true;
 }
 
 interface Paired {
@@ -32,7 +38,30 @@ export interface KeyPair {
   readonly place: { readonly sequence: Sequence; readonly at: number };
 }
 
-export type Fact = Taken | Paired | KeyPair | Edit;
+/** Whether the content shows a part that the template can leave out. */
+export interface Branch {
+  readonly kind: "branch";
+  readonly unit: Optional;
+  readonly shown: boolean;
+}
+
+/** The alternatives of one choice have been compared. */
+export interface Chosen {
+  readonly kind: "chosen";
+  readonly unit: Choice;
+  /** Sites of the alternatives that the content shows. */
+  readonly shown: readonly string[];
+}
+
+/** Repeated content begins, one item follows, or it ends. */
+export interface Mark {
+  readonly kind: "run" | "item" | "itemEnd" | "runEnd";
+  readonly unit: Repeat;
+  readonly sequence: Sequence;
+  readonly at: number;
+}
+
+export type Fact = Taken | Paired | KeyPair | Edit | Branch | Chosen | Mark;
 
 export interface Trail {
   readonly fact: Fact;
@@ -91,7 +120,7 @@ export class PropertyMatcher {
     for (const name of new Set([...names, ...template.bound.keys(), ...source.bound.keys()])) {
       const hole = template.bound.get(name);
       const link = source.bound.get(name);
-      if (hole?.open === true) {
+      if (hole?.open === true || hole?.rule !== undefined) {
         const taken = this.take(hole, link, name, source);
         if ("message" in taken) {
           if (differ === undefined) return taken;
@@ -173,18 +202,20 @@ export class PropertyMatcher {
     name: string,
     source: Element,
   ): Taken | PropertyFailure {
-    const { path, site } = hole;
+    const { path, site, instance, rule } = hole;
     const value = link === undefined ? source.props[name] : link.value;
     const property = { node: source.row.id, name };
     const taken: Taken = {
       kind: "taken",
       path,
+      instance,
       site,
       property,
       ...(link === undefined ? {} : { link }),
+      ...(rule === undefined ? {} : { rule }),
     };
     if (value === undefined)
-      return link === undefined && this.pattern.hasPreset(path)
+      return link === undefined && this.pattern.hasPreset(instance, path)
         ? {
             kind: "constraint",
             site,
@@ -192,10 +223,10 @@ export class PropertyMatcher {
             message: `${path}: the template supplies a value that is absent here`,
           }
         : taken;
-    const reading = this.pattern.check(path, value);
-    return "problem" in reading
-      ? { kind: "constraint", site, path, message: reading.problem }
-      : { ...taken, value: reading.value };
+    const reading = this.pattern.check(instance, path, value);
+    if ("problem" in reading) return { kind: "constraint", site, path, message: reading.problem };
+    const role = readRoles(source.row.tag, { [name]: value }, this.host).keys.length > 0;
+    return { ...taken, value: reading.value, ...(role ? { role } : {}) };
   }
 }
 

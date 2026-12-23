@@ -1,7 +1,8 @@
 import { ROOT_ID } from "../core/table.ts";
 import type { Table } from "../core/table.ts";
-import { brokenKey } from "./evaluate.ts";
 import { Explainer, extents, misplaced, openPlaces } from "./explain.ts";
+import { beginnings } from "./followers.ts";
+import type { Follower } from "./followers.ts";
 import type { TemplateSchema } from "./format.ts";
 import type {
   ContentPosition,
@@ -12,18 +13,26 @@ import type {
   TemplateMatches,
   TemplateMismatch,
 } from "./match-types.ts";
+import type { Fact } from "./match-properties.ts";
 import { Matcher } from "./matcher.ts";
-import type { Budget, Extent, Failure } from "./matcher.ts";
+import type { Budget, Extent, Failure } from "./match-state.ts";
 import { isEdge } from "./text-edges.ts";
 import type { Sequence } from "./units.ts";
 
 const SPACE = /\s/u;
 
+/** Ends the search at a match that the caller recognizes. It is then the last one. */
+type Wanted = (match: TemplateMatch) => boolean;
+
 class Candidate {
   readonly found: TemplateMatch[] = [];
   private failure: Failure | undefined;
+  private readonly first: readonly Follower[];
+  private readonly inside = new Map<Sequence, Set<number>>();
 
-  constructor(private readonly explainer: Explainer) {}
+  constructor(private readonly explainer: Explainer) {
+    this.first = beginnings(explainer.pattern);
+  }
 
   get definition(): TemplateDefinition {
     return this.explainer.definition;
@@ -32,19 +41,31 @@ class Candidate {
   /** In a search, skip positions that cannot begin this template. */
   startsAt(sequence: Sequence, at: number): boolean {
     const { pattern } = this.explainer;
-    const [first] = pattern.units(pattern.sequence);
     const unit = sequence.units[at];
     if (pattern.root !== undefined) return sequence.owner === ROOT_ID && at === 0;
-    if (first === undefined || unit === undefined || !isEdge(sequence, at)) return false;
-    if (this.explainer.isOwn(sequence, at)) return false;
-    if (first.kind === "text") return unit === first.points[0];
-    if (first.kind === "element")
-      return typeof unit === "object" && unit.kind === "element" && unit.row.tag === first.row.tag;
-    return typeof unit !== "string" || !SPACE.test(unit);
+    if (unit === undefined || !isEdge(sequence, at)) return false;
+    if (this.explainer.isOwn(sequence, at) || this.inside.get(sequence)?.has(at)) return false;
+    return this.first.some((first) => {
+      if (first.kind === "text") return unit === first.point;
+      if (first.kind === "element")
+        return typeof unit === "object" && unit.kind === "element" && unit.row.tag === first.tag;
+      return first.kind === "hole" && (typeof unit !== "string" || !SPACE.test(unit));
+    });
+  }
+
+  /** Units of a repetition that a match already contains do not begin matches of their own. */
+  private skipItems({ sequence, from }: Extent, facts: readonly Fact[]): void {
+    const [first] = facts;
+    if (first?.kind !== "run") return;
+    const starts = this.inside.get(sequence) ?? new Set<number>();
+    this.inside.set(sequence, starts);
+    for (const fact of facts)
+      if (fact.kind === "item" && fact.unit === first.unit && fact.sequence === sequence)
+        if (fact.at > from) starts.add(fact.at);
   }
 
   /** Collect matches at one position. A division without conflicts makes the others irrelevant. */
-  try(extent: Extent, budget: Budget, room: number): boolean {
+  try(extent: Extent, budget: Budget, room: number, wanted?: Wanted): boolean {
     const { pattern, places, host } = this.explainer;
     const { root } = pattern;
     const { sequence, from } = extent;
@@ -65,17 +86,16 @@ class Candidate {
     const conflicting: TemplateMatch[] = [];
     let full = false;
     for (let result = matcher.next(); result !== undefined; result = matcher.next()) {
-      const keys = result.facts.flatMap((fact) => (fact.kind === "key" ? [fact] : []));
-      const broken = brokenKey(keys);
+      const { match, broken } = this.explainer.explain(extent, result.end, result.facts, budget);
       if (broken !== undefined) {
         const { site, place, message } = broken;
         this.note({ kind: "reference", progress: Infinity, site, ...place, message });
         continue;
       }
-      const match = this.explainer.explain(extent, result.end, result.facts);
       const list = match.fit === "exact" ? exact : conflicting;
       list.push(match);
-      full = list.length > room;
+      this.skipItems(extent, result.facts);
+      full = list.length > room || wanted?.(match) === true;
       if (full) break;
     }
     if (matcher.failure !== undefined) this.note(matcher.failure);
@@ -120,7 +140,18 @@ export function matchTemplates(
   schema: TemplateSchema,
   definitions: readonly TemplateDefinition[],
   place: MatchPlace,
-  { maxMatches = 100, maxSteps = 100_000, owners }: MatchOptions = {},
+  options: MatchOptions = {},
+): TemplateMatches {
+  return search(table, schema, definitions, place, options);
+}
+
+export function search(
+  table: Table,
+  schema: TemplateSchema,
+  definitions: readonly TemplateDefinition[],
+  place: MatchPlace,
+  { maxMatches = 100, maxSteps = 100_000, owners }: MatchOptions,
+  wanted?: Wanted,
 ): TemplateMatches {
   const places = openPlaces(table, schema, definitions, owners);
   const candidates = definitions.map(
@@ -134,7 +165,7 @@ export function matchTemplates(
     for (const candidate of candidates) {
       if ("within" in place && !candidate.startsAt(extent.sequence, extent.from)) continue;
       const before = candidate.found.length;
-      const finished = candidate.try(extent, budget, maxMatches - matches.length);
+      const finished = candidate.try(extent, budget, maxMatches - matches.length, wanted);
       matches.push(...candidate.found.slice(before));
       if (finished && budget.steps > 0) continue;
       exhausted = {

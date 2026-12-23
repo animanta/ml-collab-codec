@@ -1,11 +1,13 @@
 import type { SchemaProfile } from "../core/schema.ts";
 import type { Table } from "../core/table.ts";
 import { ROOT_ID } from "../core/table.ts";
-import { Evaluator, Requirements } from "./evaluate.ts";
+import { Evaluator } from "./evaluate.ts";
+import { brokenKey } from "./match-keys.ts";
+import { Requirements } from "./requirements.ts";
 import { TAGS } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
 import type { MatchPlace, TemplateDefinition, TemplateMatch } from "./match-types.ts";
-import type { Extent } from "./matcher.ts";
+import type { Budget, Extent } from "./match-state.ts";
 import type { Fact } from "./match-properties.ts";
 import type { OwnerReads } from "./owners.ts";
 import { Pattern } from "./pattern.ts";
@@ -28,7 +30,7 @@ export class Explainer {
   ) {
     const { table = places.table, region } = definition;
     this.pattern = new Pattern(table, host, region);
-    this.evaluator = new Evaluator(this.pattern, places, places.reader.resolver.reader, host);
+    this.evaluator = new Evaluator(this.pattern, places, host, definition.inOrder ?? []);
     this.requirements = new Requirements(definition, this.pattern, host);
   }
 
@@ -44,15 +46,21 @@ export class Explainer {
     );
   }
 
-  explain({ sequence, from }: Extent, end: number, facts: readonly Fact[]): TemplateMatch {
+  /** Describe one division, unless a reference in it leads to the wrong element. */
+  explain(
+    { sequence, from }: Extent,
+    end: number,
+    facts: readonly Fact[],
+    budget: Budget,
+  ): { readonly match: TemplateMatch; readonly broken: ReturnType<typeof brokenKey> } {
     const { places, definition } = this;
-    const taken = facts.flatMap((fact) => (fact.kind === "taken" ? [fact] : []));
-    const evaluation = this.evaluator.evaluate(taken);
     // Content directly inside an isolated region belongs to that region, not to the element around it.
     const { parent } = pieceAt(sequence, from) ?? { parent: sequence.owner };
     const { scope, base } = places.reader.scopesOf(parent);
     const document = definition.table === undefined || definition.table === places.table;
-    return {
+    const evaluated = this.evaluator.evaluate(facts, document ? base.values : {}, budget);
+    const { keys, known, outside, ...evaluation } = evaluated;
+    const match: TemplateMatch = {
       definition,
       start: places.before(sequence, from),
       end: places.after(sequence, end),
@@ -62,11 +70,12 @@ export class Explainer {
       instance: scope.instance,
       fit: evaluation.conflicts.length === 0 ? "exact" : "conflict",
       ...evaluation,
-      applicability: this.requirements.check(evaluation, document ? base.values : {}),
+      applicability: this.requirements.check({ ...evaluation, known, outside }),
       identities: facts.flatMap((fact) =>
         fact.kind === "paired" ? [{ template: fact.template, source: fact.source }] : [],
       ),
     };
+    return { match, broken: brokenKey(keys) };
   }
 }
 
@@ -80,7 +89,7 @@ export function openPlaces(
   const { resolver } = evaluateTemplate(table, schema, owners);
   for (const source of new Set(definitions.map((definition) => definition.table ?? table)))
     if (source !== table) evaluateTemplate(source, schema);
-  return new Places(table, new SequenceReader(table, resolver, schema.host, false));
+  return new Places(table, new SequenceReader(table, resolver, schema.host));
 }
 
 /** The stretches of content that a place covers, and the one where it begins. */

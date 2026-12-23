@@ -3,7 +3,7 @@ import { COST, fits, propertyEdit, tokenAt, weighElement } from "./edits.ts";
 import type { Edit, WordCounter } from "./edits.ts";
 import { PropertyMatcher } from "./match-properties.ts";
 import type { Fact, Taken, Trail } from "./match-properties.ts";
-import type { Budget, Extent } from "./matcher.ts";
+import type { Budget, Extent } from "./match-state.ts";
 import type { Pattern, PatternUnit } from "./pattern.ts";
 import { isEdge, linkAcross, lockAt, pieceAt, skipEmpty } from "./text-edges.ts";
 import type { Element, Hole, Sequence } from "./units.ts";
@@ -267,7 +267,8 @@ export class Aligner {
     this.edit(state, { ...value, from: at, to: at }, COST.value, { ...next, at });
     const take = (to: number, cost: number, detail: Pick<Taken, "link" | "value">): void => {
       const range = { sequence: source, from: at, to };
-      const fact: Taken = { kind: "taken", path: hole.path, site: hole.site, range, ...detail };
+      const { path, site, instance } = hole;
+      const fact: Taken = { kind: "taken", path, instance, site, range, ...detail };
       this.push({
         frame: { ...frame, ...next, at: to },
         trail: { fact, previous: state.trail },
@@ -279,7 +280,7 @@ export class Aligner {
     const found = at < limit ? source.units[at] : undefined;
     if (typeof found === "object" && found.kind === "blank") {
       const empty = found.link.answered && !hole.content;
-      const reading = empty ? this.pattern.readText(hole.path, "") : {};
+      const reading = empty ? this.pattern.readText(hole, "") : {};
       if (!("problem" in reading)) take(at + 1, 0, { link: found.link, ...reading });
       return;
     }
@@ -287,7 +288,7 @@ export class Aligner {
     const place = { ...frame, at, limit, closed: this.closed(frame) };
     for (const { to, cost, text } of valueEnds(this.pattern, hole, place, this.budget)) {
       const link = linkAcross(source, at, to);
-      const reading = hole.content ? {} : this.pattern.readText(hole.path, text);
+      const reading = hole.content ? {} : this.pattern.readText(hole, text);
       if (!("problem" in reading))
         ends.push(() => take(to, cost, { ...(link && { link }), ...reading }));
       else if (cost === 0)

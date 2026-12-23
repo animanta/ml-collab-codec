@@ -4,8 +4,8 @@ import { TEXT_TAG } from "../core/table.ts";
 import type { Table } from "../core/table.ts";
 import { TAGS, reject } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
-import type { TemplateMatch } from "./match-types.ts";
-import { matchTemplates } from "./match.ts";
+import type { ItemPlace, MatchedInput, TemplateMatch } from "./match-types.ts";
+import { search } from "./match.ts";
 import type { OwnerReads } from "./owners.ts";
 import { prop } from "./rows.ts";
 
@@ -36,8 +36,32 @@ export function contentReads(
   return reads;
 }
 
+/** Positions change when something is added in front. The rows and parts of a match do not. */
+function placed({ start: _start, end: _end, ...place }: ItemPlace) {
+  return place;
+}
+
+function settled({ items, unpaired, ...input }: MatchedInput): unknown {
+  return {
+    ...input,
+    items: items?.map((item) => ({
+      ...item,
+      inputs: item.inputs.map(settled),
+      places: item.places.map(placed),
+    })),
+    unpaired: unpaired?.map((shown) => ({ ...shown, place: placed(shown.place) })),
+  };
+}
+
 const evidence = ({ definition, inputs, identities, end, ...match }: TemplateMatch): string =>
-  canonicalJson([definition.region, match.rows, match.instance, inputs, identities, end.offset]);
+  canonicalJson([
+    definition.region,
+    match.rows,
+    match.instance,
+    inputs.map(settled),
+    identities,
+    end.offset,
+  ]);
 
 /** Find the same match in the current table, wherever unrelated edits have moved it. */
 export function recheck(
@@ -54,10 +78,13 @@ export function recheck(
   const index = table.get(parent)?.children.indexOf(row.id) ?? -1;
   const at = { ...start, parent, index };
   const limits = { maxMatches: Infinity, maxSteps: 1_000_000, ...(owners && { owners }) };
-  const { matches } = matchTemplates(table, schema, [definition], { at }, limits);
   const wanted = evidence(match);
+  let found: TemplateMatch | undefined;
+  search(table, schema, [definition], { at }, limits, (candidate) => {
+    if (evidence(candidate) === wanted) found = candidate;
+    return found !== undefined;
+  });
   return (
-    matches.find((candidate) => evidence(candidate) === wanted) ??
-    reject(row.id, "the content or the template has changed since this match was found")
+    found ?? reject(row.id, "the content or the template has changed since this match was found")
   );
 }

@@ -31,7 +31,7 @@ export class Places {
     let row = this.row(id);
     const owner = this.table.get(scopeOwner((at) => this.table.get(at), row.id));
     if (owner?.tag === TAGS.repeat || owner?.tag === TAGS.item)
-      reject(id, "content that a collection repeats cannot be matched yet");
+      reject(id, "repeated content is searched where it is shown, not inside the repetition");
     while (row.tag === TAGS.region && row.parentId !== null) row = this.row(row.parentId);
     if (!holder(row) || row.tag === TAGS.variable)
       reject(id, `<${row.tag}> holds no document content`);

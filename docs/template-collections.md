@@ -62,7 +62,7 @@ Values marked later inside repeated content are stored for every item that shows
 them, so marking changes nothing visible.
 
 Other rows that already show further items are not absorbed. Finding which row
-belongs to which item is [matching](https://github.com/animanta/ml-collab-codec/issues/87).
+belongs to which item is [matching](template-matching.md#tables-and-other-repeated-content).
 
 ## Choices and computed values of an item
 
@@ -148,9 +148,8 @@ its own collection.
 
 ## Limits
 
-- [Matching](template-matching.md) treats repeated content as something that nothing
-  fits, and refuses a template that contains a repetition. Both follow in
-  [#87](https://github.com/animanta/ml-collab-codec/issues/87).
+- [Matching](template-matching.md) takes everything that a repetition of the searched document
+  shows, or nothing of it.
 - [Repair](template-repair.md) never changes or removes repeated content. This follows in
   [#90](https://github.com/animanta/ml-collab-codec/issues/90).
 - One rename changes about 1,000 properties at most, so a field that is answered in more items cannot

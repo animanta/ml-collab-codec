@@ -53,7 +53,9 @@ class Expansion {
       text = "";
     };
     for (const [index, unit] of sequence.units.entries()) {
-      const link = pieceAt(sequence, index)?.link;
+      const { link, repeated } = pieceAt(sequence, index) ?? {};
+      if (repeated !== undefined)
+        reject(repeated.collection.site, "a repetition cannot become plain content");
       if (link !== undefined && link.open) {
         // A connected input stays a variable, now of the enclosing scope.
         if (link !== shown) {
@@ -144,7 +146,6 @@ export function expandUse(
     before,
     evaluateTemplate(before, schema, owners).resolver,
     host,
-    false,
   );
   const sequence = reader.use(use);
   const expansion = new Expansion(host, newId, sequence);

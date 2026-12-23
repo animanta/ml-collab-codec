@@ -4,7 +4,8 @@ import type { Table, TableNode } from "../core/table.ts";
 import type { ContentItem, JsonObject, JsonValue } from "../core/types.ts";
 import { readPath } from "./paths.ts";
 import type { Edit } from "./edits.ts";
-import { brokenKey, shown } from "./evaluate.ts";
+import { brokenKey } from "./match-keys.ts";
+import { shown } from "./shown.ts";
 import type { Explainer } from "./explain.ts";
 import { TAGS, isTemplateTag } from "./format.ts";
 import type { TemplateMatch } from "./match-types.ts";
@@ -13,7 +14,7 @@ import type { Fact } from "./match-properties.ts";
 import type { RepairStep } from "./repair-types.ts";
 import { isolation } from "./isolation.ts";
 import { prop } from "./rows.ts";
-import { describe } from "./text-edges.ts";
+import { describe, pieceAt } from "./text-edges.ts";
 import type { Element, Sequence } from "./units.ts";
 
 type Blocker = NonNullable<RepairStep["blocker"]>;
@@ -204,19 +205,20 @@ export class StepWriter {
         return {
           at: [unit.site],
           message:
-            this.explainer.places.table.get(unit.site)?.tag === TAGS.repeat
-              ? "repeated content is not repaired yet"
-              : "the condition of this region is still open",
+            unit.over === undefined
+              ? "the condition of this region is still open"
+              : "the collection of this repetition is not supplied",
         };
       if (typeof unit === "object" && unit.kind === "element" && site === undefined)
         return lost(this.explainer.places.table, unit.row.id, this.explainer);
     }
-    return site === undefined ? undefined : locked(site);
+    if (site === undefined) return undefined;
+    return pieceAt(sequence, from)?.repeated === undefined ? locked(site) : repeated(site);
   }
 
   /** Document content has no single value that a caller could supply. */
   private unavailable(site: string, inputs: readonly string[]): Blocker | undefined {
-    const content = inputs.find((path) => this.explainer.pattern.model.content.has(path));
+    const content = inputs.find((path) => this.explainer.pattern.top.model.content.has(path));
     return content === undefined
       ? undefined
       : { at: [site], message: `${content}: write this content first` };
@@ -226,6 +228,11 @@ export class StepWriter {
 const locked = (site: string): Blocker => ({
   at: [site],
   message: "this content is shown by a variable or a linked use and cannot be edited in place",
+});
+
+const repeated = (site: string): Blocker => ({
+  at: [site],
+  message: "repeated content is not repaired yet",
 });
 
 function message({ change, from, to, text, path, element }: Edit, sequence: Sequence): string {

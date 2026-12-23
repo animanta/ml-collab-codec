@@ -5,7 +5,12 @@ import type { Table } from "../core/table.ts";
 import { Conversion } from "./conversion.ts";
 import { TAGS, reject } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
-import type { MatchConflict, TemplateMatch } from "./match-types.ts";
+import type {
+  MatchConflict,
+  MatchedCondition,
+  MatchedInput,
+  TemplateMatch,
+} from "./match-types.ts";
 import type { OwnerReads } from "./owners.ts";
 import { assertPreserved } from "./preserve.ts";
 import { recheck } from "./recheck.ts";
@@ -25,6 +30,36 @@ function sitesOf({ captures }: MatchConflict): string[] {
   });
 }
 
+/** Content can be converted only when the template would show exactly the same. */
+function refuseOpen(
+  inputs: readonly MatchedInput[],
+  conditions: readonly MatchedCondition[],
+  prefix = "",
+): void {
+  for (const { path, items = [], unpaired, state, captures } of inputs) {
+    const at = prefix + path;
+    if (unpaired !== undefined)
+      reject(
+        unpaired.flatMap(({ place }) => place.rows),
+        `${at}: nothing tells these items apart. List the collection under inOrder to pair them by position`,
+        at,
+      );
+    if (state === "pending" && captures.length > 0)
+      reject(
+        captures.map(({ template }) => template),
+        `${at}: the template computes this from values that the content does not say`,
+        at,
+      );
+    for (const item of items) refuseOpen(item.inputs, item.conditions, `${at}.`);
+  }
+  const open = conditions.find(({ state }) => state === "pending");
+  if (open !== undefined)
+    reject(
+      open.template,
+      `whether this part is shown depends on ${open.waitingFor.join(", ")}, which the content does not say`,
+    );
+}
+
 /** The match as it stands in the current document, provided it can be converted at all. */
 function current(
   before: Table,
@@ -39,6 +74,7 @@ function current(
       found.definition.region ?? match.definition.id,
       `the region would not be shown here: its condition is ${condition}`,
     );
+  refuseOpen(found.inputs, found.conditions);
   const [conflict] = found.conflicts;
   if (conflict !== undefined)
     reject(sitesOf(conflict), `${conflict.path}: ${conflict.message}`, conflict.path);
@@ -105,7 +141,8 @@ export function copyMatch(
   const spec = copyRegion(table ?? before, schema, newId, region, localize, owners);
   // The content supplies the answers. What the template currently says is not carried over.
   const children = (spec.children ?? []).filter(
-    (child) => typeof child === "string" || child.tag !== TAGS.answer,
+    (child) =>
+      typeof child === "string" || (child.tag !== TAGS.answer && child.tag !== TAGS.collection),
   );
   const insert = (parent: string, index: number): string =>
     builder.insertNode(parent, index, { ...spec, children });

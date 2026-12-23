@@ -7,7 +7,7 @@ import type { Table } from "../core/table.ts";
 import type { JsonObject, JsonValue } from "../core/types.ts";
 import { scalarText } from "./answers.ts";
 import type { Edit } from "./edits.ts";
-import { keyNames } from "./evaluate.ts";
+import { keyNames } from "./match-keys.ts";
 import { TAGS, reject } from "./format.ts";
 import type { ContentPosition, SourceVariable } from "./match-types.ts";
 import { readRoles } from "./match-properties.ts";
@@ -90,7 +90,7 @@ export class RepairWriter {
     }
     const value = readPath(this.values, path) ?? readPath(repair.values, path);
     if (value === undefined) return reject(site, `${path}: supply a value`, path);
-    const reading = explainer.pattern.check(path, value);
+    const reading = explainer.pattern.check(explainer.pattern.top.instance, path, value);
     return "problem" in reading ? reject(site, reading.problem, path) : { value };
   }
 

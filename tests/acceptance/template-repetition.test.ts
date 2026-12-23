@@ -317,37 +317,33 @@ test("T01 Another document can read a value of one item", () => {
   expect(readOwner(table, plan, { ...reference, node: "none" })).toEqual({ status: "missing" });
 });
 
-test("T05 Matching treats repeated content as unmatched and refuses it as a template", () => {
+test("T05 A match takes all items that a repetition shows, or none", () => {
   const { table, prices } = services();
+  const regions: string[] = [];
   const named = draft(
     table,
     plan,
-    (author) => {
-      author.nameRegion(prices, prices);
-      author.nameRegion("s", "s");
-    },
-    "z",
-  );
-  const [first = "", second = ""] = ids(named, "templateRegion");
-  for (const region of [first, second])
-    expect(() => matchTemplates(named, plan, [{ id: "x", region }], { within: ROOT_ID })).toThrow(
-      "repetition",
-    );
-  const plain = draft(
-    table,
-    plan,
     (author, builder) => {
-      builder.insertNode(ROOT_ID, 0, { id: "p", tag: "p", children: ["Service"] });
-      author.nameRegion("p", "p");
+      builder.insertNode(ROOT_ID, 0, { id: "x", tag: "prices" });
+      builder.insertNode("x", 0, { id: "y", tag: "price", props: { label: "?", amount: 0 } });
+      author.markProperty("y", "key", { path: "id" });
+      author.markProperty("y", "label", { path: "title" });
+      author.markProperty("y", "amount", { path: "net" });
+      const collections = new CollectionAuthor(builder, plan, createAllocator("n"));
+      regions.push(author.nameRegion("y", "y"));
+      const [one = ""] = regions;
+      const several = collections.repeat(one, one, "rows");
+      regions.push(author.nameRegion(several, several));
     },
     "z",
   );
-  const [region = ""] = ids(plain, "templateRegion");
-  const found = matchTemplates(plain, plan, [{ id: "x", region }], { within: ROOT_ID });
-  expect(found.matches).toEqual([]);
-  expect(sites(() => matchTemplates(plain, plan, [{ id: "x", region }], { within: "d" }))).toEqual([
-    "d",
-  ]);
+  const [one = "", all = ""] = regions;
+  const search = (region: string, within = "t") =>
+    matchTemplates(named, plan, [{ id: "x", region }], { within });
+  // No position exists between the two rows, so one row alone is not a place to match.
+  expect(search(one).mismatches[0]?.message).toContain("inside linked content");
+  expect(search(all).matches.map(({ rows }) => rows)).toEqual([[prices]]);
+  expect(sites(() => search(all, "d"))).toEqual(["d"]);
 });
 
 test("T04 Admission agrees with a complete projection after random collection edits", () => {

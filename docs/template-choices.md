@@ -146,9 +146,8 @@ The tests named T04 in `template-choices.test.ts`, `template-computed.test.ts`,
 - Isolating a region that shows a total from outside copies its current value, if
   the path is listed in `localize`. A total computed inside and used outside has to
   be computed outside first.
-- [Matching](template-matching.md) reads choices and totals of the searched document. A
-  template that contains them is refused until
-  [#87](https://github.com/animanta/ml-collab-codec/issues/87).
+- [Matching](template-matching.md#optional-parts-and-alternatives) proposes the selection that
+  ordinary content shows, and compares totals with the values it finds.
 
 ## Limits
 

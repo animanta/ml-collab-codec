@@ -70,7 +70,10 @@ function build(items: readonly Contribution[], definitions: JsonObject): Omit<In
   return { contract, profile, content, required };
 }
 
-function problem(items: readonly Contribution[], definitions: JsonObject): string | undefined {
+export function problem(
+  items: readonly Contribution[],
+  definitions: JsonObject,
+): string | undefined {
   try {
     build(items, definitions);
     return undefined;

@@ -23,6 +23,10 @@ import {
   toTable,
   ChangeBuilder,
   TemplateAuthor,
+  contentReads,
+  expandUse,
+  linkMatch,
+  matchTemplates,
   TemplateError,
   defineTemplateSchema,
   OwnerAuthor,
@@ -35,6 +39,20 @@ import {
   validateTable,
 } from "../../src/index.ts";
 import type {
+  Applicability,
+  CapturedPart,
+  ContentPosition,
+  ConvertedMatch,
+  MatchCapture,
+  MatchConflict,
+  MatchOptions,
+  MatchPlace,
+  MatchedInput,
+  SourceVariable,
+  TemplateDefinition,
+  TemplateMatch,
+  TemplateMatches,
+  TemplateMismatch,
   ActionChecks,
   ActionGuard,
   ActionRead,
@@ -321,4 +339,53 @@ test("Public condition types describe stored regions and facts from the host", (
   });
   author.setCondition(region, undefined);
   expect(projectTemplate(builder.current(), schema).complete).toBe(true);
+});
+
+test("Public matching types describe proposals, conflicts and conversions", () => {
+  const schema = defineTemplateSchema({
+    id: "note",
+    version: "1",
+    rootTag: "note",
+    components: {
+      note: { identity: "stable", props: { type: "object" }, content: { mode: "mixed" } },
+    },
+  });
+  const parsed = parseDocument(
+    '<note id="n"><templateRegion id="r">Hello <templateVariable id="v" path="name" /></templateRegion>. Hello Ada</note>',
+    schema.stored,
+  );
+  if (!parsed.ok) throw new Error(JSON.stringify(parsed.diagnostics));
+  const table = toTable(parsed.value, createAllocator());
+  const definition: TemplateDefinition = {
+    id: "greeting",
+    region: "r",
+    requires: [{ path: "voice" }],
+    facts: { voice: "alto" },
+  };
+  const place: MatchPlace = { within: ROOT_ID };
+  const options: MatchOptions = { maxMatches: 5, maxSteps: 1000 };
+  const found: TemplateMatches = matchTemplates(table, schema, [definition], place, options);
+  const match: TemplateMatch | undefined = found.matches[0];
+  if (match === undefined) throw new Error("expected a match");
+  const input: MatchedInput | undefined = match.inputs[0];
+  const capture: MatchCapture | undefined = input?.captures[0];
+  const part: CapturedPart | undefined = capture?.parts?.[0];
+  const variables: readonly SourceVariable[] = input?.variables ?? [];
+  const conflicts: readonly MatchConflict[] = match.conflicts;
+  const applicability: Applicability = match.applicability;
+  expect([input?.state, input?.value, variables, conflicts]).toEqual(["proposed", "Ada", [], []]);
+  expect(part).toMatchObject({ from: 8, to: 11 });
+  expect(applicability.state).toBe("satisfied");
+  const at: ContentPosition = match.end;
+  const mismatch: TemplateMismatch | undefined = matchTemplates(table, schema, [definition], { at })
+    .mismatches[0];
+  expect(mismatch?.kind).toBe("structure");
+
+  const builder = new ChangeBuilder(table, { replica: "r", seq: 1 });
+  const linked: ConvertedMatch = linkMatch(builder, schema, createAllocator("n"), match);
+  expect(contentReads(builder.current(), schema, [linked.id]).length).toBeGreaterThan(0);
+  expandUse(builder, schema, createAllocator("e"), linked.id);
+  expect(projectTemplate(builder.current(), schema).root.content).toEqual(
+    projectTemplate(table, schema).root.content ?? [],
+  );
 });

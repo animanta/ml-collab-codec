@@ -56,6 +56,7 @@ guides own their presentation and visual references.
 | [Ownership and runtime](runtime.md)               | Read-only snapshots, publication and derived recomputation                             |
 | [Native templates](native-templates.md)           | Authoring, scopes, projected bindings and admission                                    |
 | [Template variables](template-variables.md)       | Marking values, inferred inputs, linked uses and previews                              |
+| [Matching](template-matching.md)                  | Finding a template in existing content, proposed values and guarded conversion         |
 | [Conditions and decimals](template-conditions.md) | Regions shown by typed conditions, pending results and exact decimals                  |
 | [Template regions](template-regions.md)           | Isolating, copying and moving regions with their own answers                           |
 | [Shared values](shared-values.md)                 | Owners in other documents, pinned revisions and access                                 |

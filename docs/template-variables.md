@@ -3,7 +3,8 @@
 Mark a value in an ordinary document as a variable, reuse a region of the same
 document, and preview either change before accepting it. This guide defines the
 native format chosen for the [document-derived templates](design/document-derived-templates.md).
-[Conditions and exact decimals](template-conditions.md) extend it. Repetition still
+[Conditions and exact decimals](template-conditions.md) extend it, and
+[matching](template-matching.md) finds a template in existing content. Repetition still
 uses the earlier [native composition](native-templates.md) elements. See the
 [implementation inventory](../PLANS.md#document-derived-templates) for the remaining work.
 

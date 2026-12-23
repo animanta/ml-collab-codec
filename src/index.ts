@@ -253,6 +253,26 @@ export { defineTemplateSchema, TemplateError } from "./template/format.ts";
 export type { TemplateDiagnostic, TemplateSchema } from "./template/format.ts";
 export { projectTemplate } from "./template/project.ts";
 export type { TemplateProjection, TemplateScope } from "./template/project.ts";
+export { matchTemplates } from "./template/match.ts";
+export type {
+  Applicability,
+  CapturedPart,
+  ContentPosition,
+  MatchCapture,
+  MatchConflict,
+  MatchOptions,
+  MatchPlace,
+  MatchedInput,
+  SourceVariable,
+  TemplateDefinition,
+  TemplateMatch,
+  TemplateMatches,
+  TemplateMismatch,
+} from "./template/match-types.ts";
+export { copyMatch, linkMatch } from "./template/link.ts";
+export type { ConvertedMatch } from "./template/link.ts";
+export { expandUse } from "./template/expand.ts";
+export { contentReads } from "./template/recheck.ts";
 export type {
   TemplateCondition,
   TemplateInput,

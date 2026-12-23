@@ -20,7 +20,7 @@ export function scalarText(value: JsonValue): string | undefined {
 }
 
 /** The scalar a text denotes under a contract, provided it projects back unchanged. */
-function readScalar(text: string, contract: JsonObject): JsonValue | undefined {
+export function readScalar(text: string, contract: JsonObject): JsonValue | undefined {
   const { type } = contract;
   if (type === "string") return text;
   const parsed: JsonValue =

@@ -1102,6 +1102,15 @@ before any input is answered. A read names its scope and never falls back to an
 outer input with the same path. Leaving a region out keeps its answers and their
 identity. Integers and decimals compare exactly. A `number` contract is refused.
 
+### Matching
+
+[Matching templates](template-matching.md) defines how a template is compared with
+existing content and the reasons. Matching writes nothing and connects nothing. It keeps
+every division of the content, reports conflicting uses with their sources and tells an
+early stop from an absent match. A recovered value stays a proposal until a separate
+conversion is accepted. A conversion must leave visible content, references, existing
+answers and constraints unchanged, or it is refused.
+
 ### Isolated regions
 
 [Isolated regions](template-regions.md) own their answers. No binding, linked

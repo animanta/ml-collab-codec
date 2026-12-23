@@ -3,7 +3,7 @@ import { getAtPath } from "../core/json-path.ts";
 import type { Table, TableNode } from "../core/table.ts";
 import type { JsonObject, JsonValue } from "../core/types.ts";
 import { isJsonObject } from "../core/types.ts";
-import { segments } from "../composition/native.ts";
+import { segments } from "./paths.ts";
 import { effectiveValues } from "./answers.ts";
 import { TAGS, TemplateError, reject, within } from "./format.ts";
 import type { TemplateDiagnostic } from "./format.ts";

@@ -81,7 +81,7 @@ references to them stay inside the repeated copy.
 segment of a path. It covers every variable, binding, contract, answer and
 connection that shares the path, every condition that reads it, including linked uses of a renamed region and
 members stored inside an object answer. Submit the plan with
-`submitSemanticPlan` for one undoable step.
+[`submitSemanticPlan`](guarded-actions.md) for one undoable step.
 
 The path belongs to the document scope. To rename an input that exists only in
 a linked use, rename it in the source region. The plan is refused when the new
@@ -92,7 +92,8 @@ of either path makes the request stale. In a restricted view the request is
 refused if a hidden element uses either path.
 
 Pass the ID of an [isolated region](template-regions.md) as the last argument to
-rename one of its own paths.
+rename one of its own paths, or the ID of a repetition to rename a
+[field of its items](template-collections.md#rename-a-field).
 
 ## Admission cost
 

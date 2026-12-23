@@ -1,5 +1,5 @@
-import { mapReferenceRoles } from "../composition/fragments.ts";
-import { segments } from "../composition/native.ts";
+import { mapReferenceRoles } from "./reference-roles.ts";
+import { segments } from "./paths.ts";
 import type { NodeSpec } from "../core/builder.ts";
 import { TEXT_TAG, children, textOf } from "../core/table.ts";
 import type { Table, TableNode } from "../core/table.ts";

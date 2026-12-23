@@ -1,4 +1,4 @@
-import { segments } from "../composition/native.ts";
+import { segments } from "./paths.ts";
 import type { TableNode } from "../core/table.ts";
 import { contractProblem, reject } from "./format.ts";
 

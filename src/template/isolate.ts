@@ -1,4 +1,4 @@
-import { readPath } from "../composition/native.ts";
+import { readPath } from "./paths.ts";
 import type { ChangeBuilder, NodeSpec } from "../core/builder.ts";
 import { children } from "../core/table.ts";
 import type { Table, TableNode } from "../core/table.ts";

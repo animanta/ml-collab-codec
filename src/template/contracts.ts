@@ -1,7 +1,8 @@
 import { canonicalJson } from "../core/change-codec.ts";
 import type { JsonObject, JsonValue } from "../core/types.ts";
 import { isJsonArray, isJsonObject } from "../core/types.ts";
-import { fail, segments } from "./native.ts";
+import { fail } from "./format.ts";
+import { segments } from "./paths.ts";
 
 /** One segment of a scope's inferred value tree. */
 export interface Entry {
@@ -87,7 +88,7 @@ function checkNumericContract(contract: JsonObject, at: string): JsonObject {
   return contract;
 }
 
-export function child(parent: Entry, key: string): Entry {
+function child(parent: Entry, key: string): Entry {
   let node = parent.fields.get(key);
   if (node === undefined) {
     node = entry();

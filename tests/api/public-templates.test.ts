@@ -2,23 +2,14 @@ import { expect, test } from "bun:test";
 import {
   Authority,
   Client,
-  CompositionError,
-  CompositionIndex,
   ROOT_ID,
   SequenceAllocator,
+  SemanticActionError,
   captureActionGuards,
-  compositionComponents,
-  compositionReviewKey,
-  compositionValidator,
-  copyCompositionFragment,
   createAllocator,
   defineDocumentSchema,
-  inferComposition,
   parseDocument,
-  planCompositionRename,
   planSemanticAction,
-  projectComposition,
-  resolveCompositionPath,
   submitSemanticPlan,
   toTable,
   ChangeBuilder,
@@ -58,12 +49,6 @@ import type {
   ActionGuard,
   ActionRead,
   ActionStep,
-  CompositionDiagnostic,
-  CompositionField,
-  CompositionInterface,
-  CompositionOptions,
-  CompositionPath,
-  CompositionResult,
   ChoiceUse,
   ComputedResult,
   ConditionInput,
@@ -72,7 +57,6 @@ import type {
   ConditionResult,
   GuardedAction,
   IsolationChoice,
-  ProjectedBinding,
   SemanticPlan,
   TemplateCondition,
   TemplateDiagnostic,
@@ -93,54 +77,24 @@ import type {
   VariableUse,
 } from "../../src/index.ts";
 
-test("Public composition types carry explicit paths, owners and guarded effects", () => {
+test("Public action types carry reads, guards and refusals", () => {
   const profile = defineDocumentSchema({
     id: "test",
     version: "1",
     rootTag: "doc",
     components: {
-      ...compositionComponents,
       doc: {
         identity: "none",
-        props: { type: "object" },
-        content: {
-          mode: "element",
-          allowedTags: ["compositionDefinition", "compositionOccurrence"],
-        },
+        props: { type: "object", properties: { title: { type: "string" } } },
+        content: { mode: "none" },
       },
     },
   });
-  const parsed = parseDocument(
-    '<doc><compositionDefinition id="d" version="1"><compositionField id="f" scope="form" path="item"><script type="application/json">{"contract":{"type":"string"}}</script></compositionField></compositionDefinition><compositionOccurrence id="o" definition="d" version="1" scope="form" /></doc>',
-    profile,
-  );
+  const parsed = parseDocument('<doc title="A" />', profile);
   if (!parsed.ok) throw new Error(JSON.stringify(parsed.diagnostics));
   const table = toTable(parsed.value, createAllocator());
-  const model: CompositionInterface = inferComposition(table, "d");
-  const match: CompositionPath | undefined = resolveCompositionPath(model, "form", "item");
-  expect(match?.contract.type).toBe("string");
-  const field: CompositionField | undefined = model.fields[0];
-  expect(field?.id).toBe("f");
-  const options: CompositionOptions = {};
-  const result: CompositionResult | undefined = projectComposition(table, "o", options)[0];
-  const binding: ProjectedBinding | undefined = result?.bindings[0];
-  expect(binding?.owner).toBe("o");
-  expect(binding?.active).toBe(true);
-  expect(new CompositionIndex(options).project(table, "o")[0]).toEqual(result);
-  expect(copyCompositionFragment(["unchanged"], profile, createAllocator())).toEqual(["unchanged"]);
-  expect(compositionReviewKey(table, "d")).toContain("item");
-  try {
-    resolveCompositionPath(model, "form", "item", "create");
-    throw new Error("expected duplicate resolution to fail");
-  } catch (error) {
-    if (!(error instanceof CompositionError)) throw error;
-    const diagnostics: readonly CompositionDiagnostic[] = error.diagnostics;
-    expect(diagnostics[0]?.at).toBe("item");
-  }
-  const validators = [compositionValidator(options)];
   const authority = Authority.create("doc", "epoch", table, {
     schema: profile,
-    validators,
     authorizeActionReads: (_actor, reads) => reads.every(({ node }) => node !== ROOT_ID),
   });
   const client = new Client({
@@ -150,21 +104,24 @@ test("Public composition types carry explicit paths, owners and guarded effects"
     table,
     revision: 0,
   });
-  const checks: ActionChecks = { validators };
   const reads: readonly ActionRead[] = [{ node: ROOT_ID }];
   const guards: readonly ActionGuard[] = captureActionGuards(table, reads);
   const context: GuardedAction = { policy: "example/1", guards };
-  const edit: ActionStep = {
-    rule: "fill",
-    apply: (draft) => draft.set("o", "values", { item: "" }),
-  };
-  const plan: SemanticPlan = planSemanticAction(table, context.policy, reads, edit, [], checks);
+  const edit: ActionStep = { rule: "fill", apply: (draft) => draft.set(ROOT_ID, "title", "B") };
+  const plan: SemanticPlan = planSemanticAction(table, context.policy, reads, edit, []);
   expect(submitSemanticPlan(client, plan).status).toBe("applied");
   const request = client.nextRequest();
   if (request === undefined) throw new Error("expected request");
   const decision = authority.submit(request, { actor: "alice" });
   expect(decision).toMatchObject({ receipt: { outcome: "rejected", reason: "not authorized" } });
-  expect(planCompositionRename(table, "d", "form", "item", "name", checks).effects).toHaveLength(1);
+  const checks: ActionChecks = { authorize: () => false };
+  try {
+    planSemanticAction(table, context.policy, reads, edit, [], checks);
+    throw new Error("expected a refusal");
+  } catch (error) {
+    if (!(error instanceof SemanticActionError)) throw error;
+    expect([error.policy, error.message]).toEqual(["example/1", "example/1: not authorized"]);
+  }
 });
 
 test("Public template types describe inputs, linked uses and diagnostics", () => {

@@ -1,4 +1,4 @@
-import { readPath, segments } from "../composition/native.ts";
+import { readPath, segments } from "./paths.ts";
 import { compareDecimals, parseDecimal } from "../core/decimal.ts";
 import type { TableNode } from "../core/table.ts";
 import type { JsonObject } from "../core/types.ts";

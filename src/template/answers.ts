@@ -1,4 +1,4 @@
-import { readPath, segments } from "../composition/native.ts";
+import { readPath, segments } from "./paths.ts";
 import { canonicalJson } from "../core/change-codec.ts";
 import { normalizeProjectedComponentProps } from "../core/normalize.ts";
 import { TEXT_TAG, children, textOf } from "../core/table.ts";

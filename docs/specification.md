@@ -1060,7 +1060,7 @@ foreign edits and avoid treating equal values as proof of common authorship.
   makes undo work across any boundary (default policy, pause, caret movement, explicit
   segments); an application may still choose larger explicit groups for its own UX.
 
-## 21. Native composition and guarded semantic actions
+## 21. Templates and guarded semantic actions
 
 The [document-derived template contract](design/document-derived-templates.md)
 governs template authoring and reuse. A document serves as an implicit root. Optional
@@ -1170,9 +1170,9 @@ never reads another.
 
 The host registers native semantic elements and candidate validation. Persist
 authored uses, answers, stable item identities and any explicit references.
-An inferred interface can be rebuilt from the document. Supplied values have one owner. The composition module derives interfaces
+An inferred interface can be rebuilt from the document. Supplied values have one owner. Codec derives interfaces
 from scoped dotted paths, validates supplied values with the schema compiler, and
-projects fixed and bound fragment content from the same snapshot. The host chooses
+projects fixed and supplied content from the same snapshot. The host chooses
 placement, trusted dependencies and result validation. Missing required answers
 affect readiness. Source and JSON round trips preserve template data.
 
@@ -1180,11 +1180,11 @@ An optional transaction context adds a policy, bounded read guards and effect ru
 names to the existing request metadata. Guarded requests have a separate own
 history group and cannot be packed. The authority checks read authorization and
 captured values against its current accepted state before admitting rebased
-writes. A native rename also guards membership of all affected uses in the resolved
-scope. A rename of a template variable guards every element that uses the old or new
-path, or a path containing or inside either. Pending renames that lack this guard must be replanned. Guards and
+writes. A rename of a template path guards every element that uses the old or new
+path, or a path containing or inside either. A field of collection items is renamed
+in every place that shows the collection and in every stored item. Guards and
 provenance participate in the canonical request bytes. Published and stored
 transitions omit captured read values and preserve accepted primitives, whose stable origin ordinals identify
 the corresponding planned rules. Undo and redo continue to use accepted effects
-in current context. See the [native template guide](native-templates.md) for
-supported inference, copy, planner and invalidation boundaries and C21–C25 evidence.
+in current context. See [guarded actions](guarded-actions.md) for planning, reads and
+admission. C21–C25 hold the evidence.

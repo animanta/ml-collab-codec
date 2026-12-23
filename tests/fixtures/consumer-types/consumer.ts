@@ -10,8 +10,8 @@ import {
   SequenceAllocator,
   createAllocator,
   mapAnchor,
-  previewCompositionImpact,
-  type SemanticPlan,
+  previewTemplateImpact,
+  type TemplateSchema,
   toTable,
   type Anchor,
   type AnchorResult,
@@ -83,7 +83,7 @@ const undo: UndoResult["status"] = client.undo().status;
 observed.push(undo);
 stop();
 
-function inspectDefinitionImpact(definition: string, plan: SemanticPlan): boolean {
-  return previewCompositionImpact(table, definition, plan).some((entry) => entry.changed);
+function changesUses(after: Table, template: TemplateSchema): boolean {
+  return previewTemplateImpact(table, after, template).some(({ change }) => change !== "unchanged");
 }
-void inspectDefinitionImpact;
+void changesUses;

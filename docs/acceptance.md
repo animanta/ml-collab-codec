@@ -308,13 +308,13 @@ is unacceptable. All baseline tests and the extended test suite must actually pa
 
 ## Persistent composition
 
-| ID  | Required outcome                                                                    |
-| --- | ----------------------------------------------------------------------------------- |
-| C21 | Native definitions, bindings and partial values round trip through source and JSON. |
-| C22 | Scoped dotted paths merge independently of order and rename atomically.             |
-| C23 | Keyed repetitions retain identity and reference-aware copies remap internal keys.   |
-| C24 | Semantic plans admit authorized consequences atomically and reject stale reads.     |
-| C25 | Indexed evaluation agrees with a full rebuild after targeted changes.               |
+| ID  | Required outcome                                                                   |
+| --- | ---------------------------------------------------------------------------------- |
+| C21 | Native variables, bindings and partial answers round trip through source and JSON. |
+| C22 | Scoped dotted paths merge independently of order and rename atomically.            |
+| C23 | Keyed repetitions retain identity and reference-aware copies remap internal keys.  |
+| C24 | Semantic plans admit authorized consequences atomically and reject stale reads.    |
+| C25 | Evaluating only affected scopes agrees with a full evaluation.                     |
 
 ## Document-derived template scenarios
 

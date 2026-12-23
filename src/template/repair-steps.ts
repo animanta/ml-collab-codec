@@ -2,7 +2,7 @@ import { publicId } from "../core/supplied.ts";
 import { TEXT_TAG, children } from "../core/table.ts";
 import type { Table, TableNode } from "../core/table.ts";
 import type { ContentItem, JsonObject, JsonValue } from "../core/types.ts";
-import { readPath } from "../composition/native.ts";
+import { readPath } from "./paths.ts";
 import type { Edit } from "./edits.ts";
 import { brokenKey, shown } from "./evaluate.ts";
 import type { Explainer } from "./explain.ts";

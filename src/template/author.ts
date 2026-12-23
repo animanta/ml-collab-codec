@@ -1,4 +1,4 @@
-import { segments } from "../composition/native.ts";
+import { segments } from "./paths.ts";
 import type { ChangeBuilder } from "../core/builder.ts";
 import { publicId } from "../core/supplied.ts";
 import { ROOT_ID, TEXT_TAG, textOf } from "../core/table.ts";

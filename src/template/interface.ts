@@ -1,6 +1,6 @@
-import { compile, contribute, entry } from "../composition/contracts.ts";
-import type { Entry } from "../composition/contracts.ts";
-import { segments } from "../composition/native.ts";
+import { compile, contribute, entry } from "./contracts.ts";
+import type { Entry } from "./contracts.ts";
+import { segments } from "./paths.ts";
 import { getAtPath } from "../core/json-path.ts";
 import type { JsonSchema } from "../core/schema-definition.ts";
 import type { SchemaProfile } from "../core/schema.ts";

@@ -1,5 +1,5 @@
-import { mapReferenceRoles } from "../composition/fragments.ts";
-import { segments } from "../composition/native.ts";
+import { mapReferenceRoles } from "./reference-roles.ts";
+import { segments } from "./paths.ts";
 import { ChangeBuilder } from "../core/builder.ts";
 import { canonicalJson } from "../core/change-codec.ts";
 import type { SchemaProfile } from "../core/schema.ts";

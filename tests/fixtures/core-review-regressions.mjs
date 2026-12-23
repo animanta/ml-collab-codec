@@ -8,8 +8,6 @@ import {
   SnapshotError,
   applyChanges,
   captureBootstrap,
-  compositionComponents,
-  compositionValidator,
   createAllocator,
   createSelector,
   decodeDocumentJson,
@@ -17,11 +15,8 @@ import {
   diffToChanges,
   exportCheckpoint,
   importCheckpoint,
-  inferComposition,
   joinClient,
   parseDocument,
-  projectComposition,
-  resolveCompositionPath,
   restoreAuthority,
   serializeDocument,
   splitContainer,
@@ -59,80 +54,6 @@ const connect = (authority) =>
     table: authority.getTable(),
     revision: authority.getRevision(),
   });
-const composition = profile({ root: component({}, element), ...compositionComponents });
-const field = (id, path, contract) =>
-  node(id, "compositionField", { scope: "form", path, contract });
-const template = (fields, values = {}) =>
-  table(composition, {}, [
-    node("definition", "compositionDefinition", { version: "1" }, fields),
-    node("answer", "compositionOccurrence", {
-      definition: "definition",
-      version: "1",
-      scope: "form",
-      values,
-    }),
-  ]);
-
-function paths() {
-  for (const keyword of ["oneOf", "anyOf"]) {
-    const base = template(
-      [
-        field("person", "person", {
-          type: "object",
-          properties: { name: string, kind: string },
-          [keyword]: [{ properties: { kind: { const: "simple" }, branch: string } }],
-        }),
-        field("name", "person.name", string),
-      ],
-      { person: { name: "Ada", kind: "simple" } },
-    );
-    const model = inferComposition(base, "definition");
-    assert.equal(resolveCompositionPath(model, "form", "person.name").contract.type, "string");
-    assert.throws(
-      () => resolveCompositionPath(model, "form", "person.name", "create"),
-      /already exists/,
-    );
-    assert.equal(resolveCompositionPath(model, "form", "person.branch"), undefined);
-    assert.equal(projectComposition(base, "answer")[0].values.person.name, "Ada");
-  }
-  const metadata = field("metadata", "metadata", {
-    type: "object",
-    properties: { author: string },
-    additionalProperties: string,
-  });
-  for (const extra of [[], [field("subtitle", "metadata.subtitle", string)]]) {
-    const base = template([metadata, ...extra], { metadata: { author: "Ada", arbitrary: "ok" } });
-    const model = inferComposition(base, "definition");
-    assert.equal(resolveCompositionPath(model, "form", "metadata.author").contract.type, "string");
-    if (extra.length) {
-      assert.equal(
-        resolveCompositionPath(model, "form", "metadata.subtitle").contract.type,
-        "string",
-      );
-      assert.throws(
-        () => resolveCompositionPath(model, "form", "metadata.subtitle", "create"),
-        /already exists/,
-      );
-    } else {
-      assert.equal(resolveCompositionPath(model, "form", "metadata.subtitle"), undefined);
-      assert.equal(resolveCompositionPath(model, "form", "metadata.subtitle", "create"), undefined);
-    }
-  }
-}
-function required() {
-  const fields = (required) => [
-    field("person", "person", { type: "object", properties: { email: string }, required }),
-  ];
-  for (const invalid of ["email", [true]]) {
-    const base = template(fields(invalid), { person: {} });
-    assert.match(compositionValidator()(base, [], base), /person:.*required/);
-    assert.throws(() => projectComposition(base, "answer"), /person:.*required/);
-  }
-  assert.deepEqual(
-    projectComposition(template(fields(["email"]), { person: {} }), "answer")[0].missing,
-    ["person.email"],
-  );
-}
 function openJson() {
   for (const [contract, data] of [
     [{ type: "array" }, [1, 2]],
@@ -423,8 +344,6 @@ function dismissRetained() {
   assert.deepEqual(session.retained, []);
 }
 const cases = {
-  paths,
-  required,
   openJson,
   selector,
   entities,

@@ -1,6 +1,6 @@
 # Document-derived templates and staged matching
 
-This is the target behavior for [native composition](../specification.md#21-native-composition-and-guarded-semantic-actions). The [current API guide](../native-templates.md) describes the starting implementation. See the [implementation inventory](../../PLANS.md) for status.
+This is the target behavior for [templates](../specification.md#21-templates-and-guarded-semantic-actions). The guide to [template variables](../template-variables.md) and the guides it links describe the implementation. See the [implementation inventory](../../PLANS.md) for status.
 
 See [three worked examples and open decisions](template-examples.md) for the
 behavior required across host schemas.

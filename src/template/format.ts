@@ -1,5 +1,3 @@
-import { CompositionError } from "../composition/native.ts";
-import type { CompositionDiagnostic } from "../composition/native.ts";
 import { DiagnosticError, diag } from "../core/diagnostics.ts";
 import type {
   ComponentDefinition,
@@ -185,7 +183,9 @@ export function defineTemplateSchema(definition: DocumentSchemaDefinition): Temp
   return { host, stored };
 }
 
-export interface TemplateDiagnostic extends CompositionDiagnostic {
+export interface TemplateDiagnostic {
+  readonly at: string;
+  readonly message: string;
   /** The dotted path the problem concerns, when it concerns one. */
   readonly path?: string;
 }
@@ -196,6 +196,13 @@ export class TemplateError extends Error {
     super(diagnostics.map(({ at, message }) => `${at}: ${message}`).join("\n"));
     this.name = "TemplateError";
   }
+}
+
+/** A problem inside a path or contract. A caller that knows the element reports it there. */
+class ContractError extends TemplateError {}
+
+export function fail(at: string, message: string): never {
+  throw new ContractError([{ at, message }]);
 }
 
 export function reject(at: string | readonly string[], message: string, path?: string): never {
@@ -210,7 +217,7 @@ export function reject(at: string | readonly string[], message: string, path?: s
 
 /** The message of an expected contract problem. Anything else propagates. */
 export function contractProblem(error: unknown): string {
-  if (error instanceof CompositionError)
+  if (error instanceof ContractError)
     return error.diagnostics.map(({ message }) => message).join("; ");
   if (error instanceof DiagnosticError)
     return error.diagnostics.map(({ message }) => message).join("; ");

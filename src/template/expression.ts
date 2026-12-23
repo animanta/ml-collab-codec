@@ -1,4 +1,4 @@
-import { segments } from "../composition/native.ts";
+import { segments } from "./paths.ts";
 import { ROUNDING_MODES } from "../core/decimal.ts";
 import type { RoundingMode } from "../core/decimal.ts";
 import type { JsonObject, JsonValue } from "../core/types.ts";
@@ -224,5 +224,41 @@ export function mapReads(raw: JsonValue, map: (read: TemplateRead) => TemplateRe
     return read === sum && next === operand ? raw : { ...raw, sum: read, of: next };
   }
   const entries = Object.entries(raw).map(([key, item]) => [key, mapReads(item, map)] as const);
+  return entries.some(([key, item]) => item !== raw[key]) ? Object.fromEntries(entries) : raw;
+}
+
+/** Where the reads inside an expression look. `document` is the place of `from: "document"`. */
+interface ItemReads<Place> {
+  readonly document: Place;
+  /** The items of the collection that `path` names at this place. */
+  readonly enter: (place: Place, path: string) => Place;
+  /** Rewrites a read of an item, or the path of a sum over a collection that items hold. */
+  readonly map: (read: TemplateRead, place: Place) => TemplateRead;
+}
+
+/** Rewrite what the sums of a stored expression read from items. The counterpart of `mapReads`. */
+export function mapItemReads<Place>(
+  raw: JsonValue,
+  own: Place,
+  reads: ItemReads<Place>,
+  inside = false,
+): JsonValue {
+  const visit = (item: JsonValue): JsonValue => mapItemReads(item, own, reads, inside);
+  if (isJsonArray(raw)) {
+    const items = raw.map(visit);
+    return items.some((item, index) => item !== raw[index]) ? items : raw;
+  }
+  if (!isJsonObject(raw)) return raw;
+  const { read, sum, from, of: operand } = raw;
+  const map = (item: TemplateRead): TemplateRead =>
+    inside && from === undefined ? reads.map(item, own) : item;
+  if (read !== undefined) return map(raw as unknown as TemplateRead) as unknown as JsonValue;
+  if (typeof sum === "string" && operand !== undefined) {
+    const items = reads.enter(from === undefined ? own : reads.document, sum);
+    const moved = map({ read: sum }).read;
+    const next = mapItemReads(operand, items, reads, true);
+    return moved === sum && next === operand ? raw : { ...raw, sum: moved, of: next };
+  }
+  const entries = Object.entries(raw).map(([key, item]) => [key, visit(item)] as const);
   return entries.some(([key, item]) => item !== raw[key]) ? Object.fromEntries(entries) : raw;
 }

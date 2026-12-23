@@ -7,7 +7,7 @@ import { ROOT_ID, TEXT_TAG } from "../core/table.ts";
 import type { Table, TableNode } from "../core/table.ts";
 import { componentHasRoles } from "../core/validate.ts";
 import { sameValue, scalarText } from "./answers.ts";
-import { readPath } from "../composition/native.ts";
+import { readPath } from "./paths.ts";
 import { TAGS, TemplateError, isTemplateTag } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
 import { evaluateTemplate } from "./projection.ts";

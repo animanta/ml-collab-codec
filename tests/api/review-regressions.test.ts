@@ -2,8 +2,6 @@ import { expect, test } from "bun:test";
 import { ensureFreshBuild, root } from "../support/built.ts";
 
 const regressions = {
-  paths: "template paths use explicit declarations",
-  required: "template readiness rejects malformed required declarations",
   openJson: "open JSON containers copy without false cycles",
   selector: "failed selectors never memoize an unsuccessful input",
   entities: "tagged source preserves unsupported inherited entity names",

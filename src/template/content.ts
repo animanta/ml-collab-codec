@@ -1,4 +1,4 @@
-import { mapReferenceRoles } from "../composition/fragments.ts";
+import { mapReferenceRoles } from "./reference-roles.ts";
 import type { SchemaProfile } from "../core/schema.ts";
 import type { ComponentNode, ContentItem } from "../core/types.ts";
 import { TAGS } from "./format.ts";

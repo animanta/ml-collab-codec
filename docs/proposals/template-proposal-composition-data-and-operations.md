@@ -1,6 +1,6 @@
 # Native templates: composition, inferred data, and semantic operations
 
-The [document-derived model](../design/document-derived-templates.md) supersedes this proposal wherever they differ. The definition and occurrence examples describe the starting model. Replace superseded template representations directly. Authors infer interfaces from native uses without maintaining separate declarations.
+The [document-derived model](../design/document-derived-templates.md) supersedes this proposal wherever they differ. The definition and occurrence examples describe a model that Codec no longer implements. Authors infer interfaces from native uses without maintaining separate declarations.
 
 ## Purpose and boundaries
 
@@ -27,7 +27,7 @@ runtime, or second collaboration engine.
 
 Codec owns persisted definitions and occurrences, inference, projection, semantic
 planning, validation, and reversible editing. Applications own domain rules,
-presentation and explicit dependencies. Use [native template APIs](../native-templates.md),
+presentation and explicit dependencies. Use [template APIs](../template-variables.md),
 [document schemas](../schemas.md), and [collaboration admission](../collaboration.md).
 
 ## Persistent composition and typed interfaces

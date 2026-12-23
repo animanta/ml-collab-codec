@@ -18,6 +18,6 @@ See the maintained [Codec specification](docs/specification.md).
 
 [Schema, diff, hosting, and distribution](docs/specification.md#19-schema-diff-hosting-and-distribution)
 
-## 20. Native composition and guarded semantic actions
+## 20. Templates and guarded semantic actions
 
-[Native composition and guarded actions](docs/specification.md#21-native-composition-and-guarded-semantic-actions)
+[Templates and guarded actions](docs/specification.md#21-templates-and-guarded-semantic-actions)

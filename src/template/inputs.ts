@@ -1,4 +1,4 @@
-import { readPath } from "../composition/native.ts";
+import { readPath } from "./paths.ts";
 import type { TableNode } from "../core/table.ts";
 import { overlaps } from "./computed.ts";
 import { within } from "./format.ts";

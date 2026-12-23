@@ -79,6 +79,21 @@ because a connection belongs to one place and the result has to be the same in a
 
 A total of the document can [add up the items](template-choices.md#add-up-a-collection).
 
+## Rename a field
+
+Pass the ID of any repetition that shows the collection, or of the stored collection:
+
+```js
+planTemplateRename(table, schema, "name", "title", {}, repeat);
+```
+
+The rename covers every repetition of the collection with its order, conditions and computed
+values, every sum over it, every stored item, and linked uses with their own or a shared collection. Fields of
+nested items and of the document keep their names, also when they are spelled alike. A path that
+a repetition takes from its surroundings is renamed in that place alone. A
+[pinned region](pinned-regions.md) that shows the items keeps the names of its source, so the
+rename is refused. An item or repetition added meanwhile makes the request stale.
+
 ## Read and write back
 
 `projectTemplate` reports the collection as an input whose `items` lists the item IDs in
@@ -138,8 +153,8 @@ its own collection.
   [#87](https://github.com/animanta/ml-collab-codec/issues/87).
 - [Repair](template-repair.md) never changes or removes repeated content. This follows in
   [#90](https://github.com/animanta/ml-collab-codec/issues/90).
-- `planTemplateRename` renames the collection path, not a field of its items. This follows in
-  [#80](https://github.com/animanta/ml-collab-codec/issues/80).
+- One rename changes about 1,000 properties at most, so a field that is answered in more items cannot
+  be renamed in one step.
 - A region inside repeated content, or inside an item's answer, cannot be isolated in place.
 - A value computed for an item of a nested collection cannot read the item around it. Items
   connected into a use of an isolated region cannot compute with `from: "document"`.

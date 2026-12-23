@@ -1,6 +1,6 @@
 import type { TableNode } from "../core/table.ts";
 import type { JsonObject, JsonValue } from "../core/types.ts";
-import { readPath } from "../composition/native.ts";
+import { readPath } from "./paths.ts";
 import type { ConditionResult } from "./evaluator.ts";
 import { readsOf } from "./expression.ts";
 import type { TemplateRead } from "./expression.ts";

@@ -1,4 +1,4 @@
-import { mapReferenceRoles } from "../composition/fragments.ts";
+import { mapReferenceRoles } from "./reference-roles.ts";
 import type { ChangeBuilder, NodeSpec } from "../core/builder.ts";
 import type { SchemaProfile } from "../core/schema.ts";
 import { ROOT_ID, children } from "../core/table.ts";

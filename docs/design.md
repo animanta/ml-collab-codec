@@ -34,12 +34,12 @@ guides own their presentation and visual references.
   [Collaboration acceptance](acceptance-collaboration.md) and
   [library acceptance](acceptance-library.md) provide the detailed scenarios.
 - [Document-derived templates and staged matching](design/document-derived-templates.md)
-- [Native composition, data and actions](proposals/template-proposal-composition-data-and-operations.md)
+- [Template composition, data and actions](proposals/template-proposal-composition-data-and-operations.md)
   defines persistent interfaces, repetition and guarded consequences.
 - [World composition and versioned components](proposals/proposal-world-runtime-composition-and-evolution.md)
   defines host/schema boundaries and application examples.
 - [Portable World history](design/portable-tabletop-history.md) and
-  [template specialization](design/native-template-specialization.md) define the
+  [template specialization](design/template-specialization.md) define the
   two file-handoff scenarios.
 
 ## API and integration guides
@@ -54,7 +54,6 @@ guides own their presentation and visual references.
 | [Hosting](hosting.md)                              | Durable append, checkpointing and retention                                            |
 | [Agent access and providers](agents.md)            | Proposals, true edit bases and validated structured output                             |
 | [Ownership and runtime](runtime.md)                | Read-only snapshots, publication and derived recomputation                             |
-| [Native templates](native-templates.md)            | Authoring, scopes, projected bindings and admission                                    |
 | [Template variables](template-variables.md)        | Marking values, inferred inputs, linked uses and previews                              |
 | [Matching](template-matching.md)                   | Finding a template in existing content, proposed values and guarded conversion         |
 | [Repairs](template-repair.md)                      | Content that almost fits a template, accepted step by step                             |
@@ -63,6 +62,7 @@ guides own their presentation and visual references.
 | [Choices and computed values](template-choices.md) | Single and multiple selections, exact arithmetic and totals                            |
 | [Template regions](template-regions.md)            | Isolating, copying and moving regions with their own answers                           |
 | [Collections](template-collections.md)             | Repeating content over ordered items with stable identity                              |
+| [Guarded actions](guarded-actions.md)              | Planned consequences, captured reads and stale requests                                |
 | [Shared values](shared-values.md)                  | Owners in other documents, pinned revisions and access                                 |
 | [Pinned regions](pinned-regions.md)                | Reusing a region of another document at an exact revision with local answers           |
 | [Composition and extension](composition.md)        | Shared declarations, identity and version pinning                                      |

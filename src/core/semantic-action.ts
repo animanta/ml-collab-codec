@@ -1,14 +1,28 @@
-import { ChangeBuilder } from "../core/builder.ts";
-import type { PropPath } from "../core/json-path.ts";
-import type { JsonObject, JsonValue } from "../core/types.ts";
-import type { Change } from "../core/change.ts";
-import type { Client } from "../core/client.ts";
-import type { CandidateValidator } from "../core/invariants.ts";
-import type { Authorizer } from "../core/authority-types.ts";
-import type { Table } from "../core/table.ts";
-import { captureActionGuards } from "../core/action-guards.ts";
-import type { ActionGuard, ActionRead } from "../core/action-guards.ts";
-import { fail } from "./native.ts";
+import { ChangeBuilder } from "./builder.ts";
+import type { PropPath } from "./json-path.ts";
+import type { JsonObject, JsonValue } from "./types.ts";
+import type { Change } from "./change.ts";
+import type { Client } from "./client.ts";
+import type { CandidateValidator } from "./invariants.ts";
+import type { Authorizer } from "./authority-types.ts";
+import type { Table } from "./table.ts";
+import { captureActionGuards } from "./action-guards.ts";
+import type { ActionGuard, ActionRead } from "./action-guards.ts";
+
+/** A planned action that a check, a budget or its own shape refuses. */
+export class SemanticActionError extends Error {
+  constructor(
+    readonly policy: string,
+    message: string,
+  ) {
+    super(`${policy}: ${message}`);
+    this.name = "SemanticActionError";
+  }
+}
+
+function fail(policy: string, message: string): never {
+  throw new SemanticActionError(policy, message);
+}
 
 export interface ActionStep {
   /** Stable identifier for a requested operation or a versioned consequence rule. */
@@ -59,14 +73,8 @@ export function planSemanticAction(
     new Set(steps.map((step) => step.rule)).size !== steps.length
   )
     fail(policy, "rules require unique names in dependency order");
-  const readKey = ({
-    node,
-    property,
-    objectPath,
-    occurrenceScope,
-    templatePath,
-  }: ActionRead): string =>
-    JSON.stringify([node, property, objectPath, occurrenceScope, templatePath]);
+  const readKey = ({ node, property, objectPath, templatePath }: ActionRead): string =>
+    JSON.stringify([node, property, objectPath, templatePath]);
   const captured = new Map(reads.map((read) => [readKey(read), read]));
   let commands = 0;
   const maxEffects = Math.min(checks.maxEffects ?? 1024, 1024);

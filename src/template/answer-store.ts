@@ -1,4 +1,4 @@
-import { segments } from "../composition/native.ts";
+import { segments } from "./paths.ts";
 import type { ChangeBuilder, NodeSpec } from "../core/builder.ts";
 import { textHunks } from "../core/diff-text.ts";
 import { getAtPath } from "../core/json-path.ts";

@@ -1,4 +1,4 @@
-import { mapReferenceRoles } from "../composition/fragments.ts";
+import { mapReferenceRoles } from "./reference-roles.ts";
 import { canonicalJson } from "../core/change-codec.ts";
 import type { SchemaProfile } from "../core/schema.ts";
 import type { JsonObject, JsonValue } from "../core/types.ts";

@@ -3,7 +3,7 @@ import { getAtPath } from "../core/json-path.ts";
 import type { TableNode } from "../core/table.ts";
 import type { JsonValue } from "../core/types.ts";
 import { isJsonObject } from "../core/types.ts";
-import { segments } from "../composition/native.ts";
+import { segments } from "./paths.ts";
 import { AnswerStore } from "./answer-store.ts";
 import type { AnswerTarget } from "./answer-store.ts";
 import { answerText, sameValue, scalarText } from "./answers.ts";

@@ -1,4 +1,4 @@
-import { readPath, segments } from "../composition/native.ts";
+import { readPath, segments } from "./paths.ts";
 import { canonicalJson } from "../core/change-codec.ts";
 import type { SchemaProfile } from "../core/schema.ts";
 import { ROOT_ID } from "../core/table.ts";

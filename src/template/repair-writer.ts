@@ -1,5 +1,5 @@
-import { mapReferenceRoles } from "../composition/fragments.ts";
-import { readPath } from "../composition/native.ts";
+import { mapReferenceRoles } from "./reference-roles.ts";
+import { readPath } from "./paths.ts";
 import type { ChangeBuilder, NodeSpec } from "../core/builder.ts";
 import { canonicalJson } from "../core/change-codec.ts";
 import { ROOT_ID, TEXT_TAG } from "../core/table.ts";

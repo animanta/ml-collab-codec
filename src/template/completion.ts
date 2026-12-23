@@ -1,4 +1,4 @@
-import { readPath, segments } from "../composition/native.ts";
+import { readPath, segments } from "./paths.ts";
 import type { TableNode } from "../core/table.ts";
 import type { JsonValue } from "../core/types.ts";
 import { effectiveValues } from "./answers.ts";

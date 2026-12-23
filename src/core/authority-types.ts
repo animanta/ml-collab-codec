@@ -35,8 +35,8 @@ export interface AuthorityOptions {
   readonly validators?: readonly CandidateValidator[];
   readonly authorize?: Authorizer;
   /**
-   * Authorize guarded dependencies before comparing them. For an occurrence-scope read,
-   * the dependency includes every matching occurrence as well as the definition.
+   * Authorize guarded dependencies before comparing them. For a template path read, the
+   * dependency includes every template element that uses the path.
    */
   readonly authorizeActionReads?: (
     actor: string,

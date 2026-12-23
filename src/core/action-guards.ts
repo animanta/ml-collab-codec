@@ -9,8 +9,6 @@ export interface ActionRead {
   readonly property?: string;
   /** Nested object keys relative to property, with ancestor shape checks. */
   readonly objectPath?: readonly string[];
-  /** The set of occurrences of this definition in the specified scope. */
-  readonly occurrenceScope?: string;
   /** Every template element whose path equals, contains or belongs to this dotted path. */
   readonly templatePath?: string;
 }
@@ -19,24 +17,8 @@ export interface ActionGuard extends ActionRead {
   readonly expected: string;
 }
 
-export const COMPOSITION_RENAME_POLICY = "composition.rename/1";
-
 const MAX_READS = 1024;
 const MAX_BYTES = 256_000;
-
-export function* compositionOccurrences(
-  table: Table,
-  definition: string,
-  scope: string,
-): IterableIterator<TableNode> {
-  for (const row of table.values())
-    if (
-      row.tag === "compositionOccurrence" &&
-      row.props["definition"] === definition &&
-      row.props["scope"] === scope
-    )
-      yield row;
-}
 
 /** Paths that a stored expression reads, from any scope. */
 function expressionReads(value: JsonValue | undefined): JsonValue[] {
@@ -62,9 +44,9 @@ export function* templatePathRows(table: Table, path: string): IterableIterator<
     (`${value}.`.startsWith(`${path}.`) || `${path}.`.startsWith(`${value}.`));
   for (const row of table.values()) {
     if (!row.tag.startsWith("template")) continue;
-    const { path: own, to, over, when, expression } = row.props;
+    const { path: own, to, over, orderBy, when, expression } = row.props;
     const reads = [...expressionReads(when), ...expressionReads(expression)];
-    if ([own, to, over, optionPath(table, row), ...reads].some(related)) yield row;
+    if ([own, to, over, orderBy, optionPath(table, row), ...reads].some(related)) yield row;
   }
 }
 
@@ -93,20 +75,13 @@ function isObjectPath(value: unknown): value is string[] {
 function read(table: Table, target: ActionRead): string {
   const row = table.get(target.node);
   if (row === undefined) return canonicalJson([]);
-  if (target.occurrenceScope !== undefined)
-    return canonicalJson([
-      row.tag,
-      [...compositionOccurrences(table, target.node, target.occurrenceScope)]
-        .map(({ id }) => id)
-        .sort(),
-    ]);
   if (target.templatePath !== undefined)
     return canonicalJson(
       [...templatePathRows(table, target.templatePath)]
         .map(({ id, props }) =>
           canonicalJson([
             id,
-            ...["path", "to", "over", "when", "expression", "option"].map(
+            ...["path", "to", "over", "orderBy", "when", "expression", "option"].map(
               (name) => props[name] ?? null,
             ),
           ]),
@@ -130,16 +105,7 @@ export function captureActionGuards(table: Table, reads: readonly ActionRead[]):
   return decodeActionGuards(reads.map((target) => ({ ...target, expected: read(table, target) })));
 }
 
-export function staleAction(
-  table: Table,
-  guards: readonly ActionGuard[],
-  policy: string | undefined,
-): boolean {
-  if (
-    policy === COMPOSITION_RENAME_POLICY &&
-    !guards.some((guard) => guard.occurrenceScope !== undefined)
-  )
-    return true;
+export function staleAction(table: Table, guards: readonly ActionGuard[]): boolean {
   return guards.some((guard) => read(table, guard) !== guard.expected);
 }
 
@@ -152,39 +118,25 @@ export function decodeActionGuards(value: unknown): ActionGuard[] {
     if (typeof item !== "object" || item === null || Array.isArray(item))
       throw new DecodeError(at, "expected action read");
     const raw = item as Record<string, unknown>;
-    const { node, property, objectPath, occurrenceScope, templatePath, expected } = raw;
+    const { node, property, objectPath, templatePath, expected } = raw;
     if (
       Object.keys(raw).some(
-        (key) =>
-          ![
-            "node",
-            "property",
-            "objectPath",
-            "occurrenceScope",
-            "templatePath",
-            "expected",
-          ].includes(key),
+        (key) => !["node", "property", "objectPath", "templatePath", "expected"].includes(key),
       ) ||
       typeof node !== "string" ||
       node.length === 0 ||
       (property !== undefined && (typeof property !== "string" || property.length === 0)) ||
       (objectPath !== undefined && (property === undefined || !isObjectPath(objectPath))) ||
-      (occurrenceScope !== undefined &&
-        (typeof occurrenceScope !== "string" ||
-          occurrenceScope.length === 0 ||
-          property !== undefined)) ||
       (templatePath !== undefined &&
         (typeof templatePath !== "string" ||
           templatePath.length === 0 ||
-          property !== undefined ||
-          occurrenceScope !== undefined)) ||
+          property !== undefined)) ||
       typeof expected !== "string"
     )
       throw new DecodeError(at, "invalid action read");
     size +=
       node.length +
       (property?.length ?? 0) +
-      (occurrenceScope?.length ?? 0) +
       (templatePath?.length ?? 0) +
       expected.length +
       (objectPath?.reduce((sum, key) => sum + key.length, 0) ?? 0);
@@ -193,7 +145,6 @@ export function decodeActionGuards(value: unknown): ActionGuard[] {
       node,
       ...(property === undefined ? {} : { property }),
       ...(objectPath === undefined ? {} : { objectPath: [...objectPath] }),
-      ...(occurrenceScope === undefined ? {} : { occurrenceScope }),
       ...(templatePath === undefined ? {} : { templatePath }),
       expected,
     };
@@ -235,10 +186,7 @@ export function guardAuthoring(action: GuardedAction | undefined) {
     check<T>(table: Table, build: T): T {
       if (
         action !== undefined &&
-        (!policy ||
-          policy.length > 128 ||
-          guards === undefined ||
-          staleAction(table, guards, policy))
+        (!policy || policy.length > 128 || guards === undefined || staleAction(table, guards))
       )
         throw new DecodeError("meta.guards", "invalid policy or stale action reads");
       return build;

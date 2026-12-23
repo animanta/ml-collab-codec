@@ -8,7 +8,7 @@ import { isJsonArray, isJsonObject } from "../core/types.ts";
 import { TAGS, reject } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
 import type { BoundNode, Resolved } from "./resolved.ts";
-import { prop } from "./scope.ts";
+import { prop } from "./rows.ts";
 import { scopeOwner } from "./isolation.ts";
 
 type Step = string | number;
@@ -115,7 +115,7 @@ export class Transplant {
       if (row?.tag === TAGS.answer) {
         const known = this.answers.get(at) ?? new Map<readonly Step[], string>();
         this.answers.set(at, known.set(rest, key));
-      } else if (row !== undefined && scope.outer !== undefined)
+      } else if (row?.tag === TAGS.connection && scope.outer !== undefined)
         this.renameAnswer(scope.outer, [...segments(prop(row, "to")), ...rest], key);
     }
   }
@@ -140,13 +140,27 @@ export class Transplant {
     for (const id of this.ids.keys()) {
       const row = read(id);
       if (row === undefined) continue;
-      const { contract, when } = { ...row.props, ...this.overrides.get(id) };
+      const { contract, when, expression } = { ...row.props, ...this.overrides.get(id) };
       const site = row.tag === TAGS.binding ? prop(row, "element") : id;
       if (scopeOwner(read, site) !== owner) continue;
       if (row.props["path"] === path && isJsonObject(contract))
         this.overrides.set(id, { contract: inContract(contract) });
       if (row.tag === TAGS.region && when !== undefined)
-        this.overrides.set(id, { when: renameCondition(when, path, rename, inContract) });
+        this.overrides.set(id, {
+          ...this.overrides.get(id),
+          when: renameCondition(when, path, rename, inContract),
+        });
+      const choice = row.parentId === null ? undefined : read(row.parentId);
+      if (choice?.tag === TAGS.choice && choice.props["path"] === path)
+        this.overrides.set(id, {
+          ...this.overrides.get(id),
+          option: rename(prop(row, "option")),
+        });
+      if (row.tag !== TAGS.computed || expression === undefined) continue;
+      const renamed = renameCondition(expression, path, rename, inContract);
+      this.overrides.set(id, {
+        expression: row.props["path"] === path ? renameResults(renamed, rename) : renamed,
+      });
     }
   }
 }
@@ -175,6 +189,16 @@ function renameCondition(
     return Object.fromEntries(Object.entries(item).map(([name, member]) => [name, visit(member)]));
   };
   return visit(raw);
+}
+
+/** Rename keys that a computed value can itself have, in every branch of an `if`. */
+function renameResults(raw: JsonValue, rename: (value: JsonValue) => JsonValue): JsonValue {
+  if (!isJsonObject(raw)) return raw;
+  const { if: branches, value } = raw;
+  if (value !== undefined) return { value: rename(value) };
+  if (!isJsonArray(branches)) return raw;
+  const [test = null, ...results] = branches;
+  return { if: [test, ...results.map((item) => renameResults(item, rename))] };
 }
 
 function changedText(

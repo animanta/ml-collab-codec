@@ -8,7 +8,7 @@ import type { Sequence } from "./units.ts";
 import { pieceAt } from "./text-edges.ts";
 
 const holder = (row: TableNode): boolean =>
-  ![TAGS.region, TAGS.use, TAGS.pin, TEXT_TAG].some((tag) => tag === row.tag);
+  row.tag !== TAGS.region && row.tag !== TAGS.use && row.tag !== TEXT_TAG;
 
 /** Reads the content around stored positions once per table. */
 export class Places {
@@ -103,12 +103,11 @@ export class Places {
     return out;
   }
 
-  /** Pinned regions and content that a condition leaves out are not in the current view. */
+  /** Content that a condition leaves out is not part of the document's current view. */
   private hidden(row: TableNode): boolean {
     return (
-      row.tag === TAGS.pin ||
-      (row.tag === TAGS.region &&
-        this.reader.condition(row.id, this.reader.scopesOf(row.id)) !== "met")
+      row.tag === TAGS.region &&
+      this.reader.condition(row.id, this.reader.scopesOf(row.id)) !== "met"
     );
   }
 

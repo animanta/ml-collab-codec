@@ -44,25 +44,25 @@ guides own their presentation and visual references.
 
 ## API and integration guides
 
-| Guide                                             | Contract                                                                               |
-| ------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| [Installation](installation.md)                   | Build and consume a pinned package, supported runtimes and readable source schema pins |
-| [Schemas](schemas.md)                             | JSON Schema, annotations, defaults and provider representations                        |
-| [Documents](documents.md)                         | Source, JSON, effective values and operational tables                                  |
-| [Operations](operations.md)                       | Reversible primitives, coordinates, builders and conflicts                             |
-| [Collaboration](collaboration.md)                 | Receipts, joins, restricted views, sessions and selective undo                         |
-| [Hosting](hosting.md)                             | Durable append, checkpointing and retention                                            |
-| [Agent access and providers](agents.md)           | Proposals, true edit bases and validated structured output                             |
-| [Ownership and runtime](runtime.md)               | Read-only snapshots, publication and derived recomputation                             |
-| [Native templates](native-templates.md)           | Authoring, scopes, projected bindings and admission                                    |
-| [Template variables](template-variables.md)       | Marking values, inferred inputs, linked uses and previews                              |
-| [Matching](template-matching.md)                  | Finding a template in existing content, proposed values and guarded conversion         |
-| [Conditions and decimals](template-conditions.md) | Regions shown by typed conditions, pending results and exact decimals                  |
-| [Template regions](template-regions.md)           | Isolating, copying and moving regions with their own answers                           |
-| [Shared values](shared-values.md)                 | Owners in other documents, pinned revisions and access                                 |
-| [Pinned regions](pinned-regions.md)               | Reusing a region of another document at an exact revision with local answers           |
-| [Composition and extension](composition.md)       | Shared declarations, identity and version pinning                                      |
-| [Verification](verification.md)                   | Reproducible checks, evidence and performance methodology                              |
+| Guide                                              | Contract                                                                               |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| [Installation](installation.md)                    | Build and consume a pinned package, supported runtimes and readable source schema pins |
+| [Schemas](schemas.md)                              | JSON Schema, annotations, defaults and provider representations                        |
+| [Documents](documents.md)                          | Source, JSON, effective values and operational tables                                  |
+| [Operations](operations.md)                        | Reversible primitives, coordinates, builders and conflicts                             |
+| [Collaboration](collaboration.md)                  | Receipts, joins, restricted views, sessions and selective undo                         |
+| [Hosting](hosting.md)                              | Durable append, checkpointing and retention                                            |
+| [Agent access and providers](agents.md)            | Proposals, true edit bases and validated structured output                             |
+| [Ownership and runtime](runtime.md)                | Read-only snapshots, publication and derived recomputation                             |
+| [Native templates](native-templates.md)            | Authoring, scopes, projected bindings and admission                                    |
+| [Template variables](template-variables.md)        | Marking values, inferred inputs, linked uses and previews                              |
+| [Matching](template-matching.md)                   | Finding a template in existing content, proposed values and guarded conversion         |
+| [Conditions and decimals](template-conditions.md)  | Regions shown by typed conditions, pending results and exact decimals                  |
+| [Choices and computed values](template-choices.md) | Single and multiple selections, exact arithmetic and totals                            |
+| [Template regions](template-regions.md)            | Isolating, copying and moving regions with their own answers                           |
+| [Shared values](shared-values.md)                  | Owners in other documents, pinned revisions and access                                 |
+| [Composition and extension](composition.md)        | Shared declarations, identity and version pinning                                      |
+| [Verification](verification.md)                    | Reproducible checks, evidence and performance methodology                              |
 
 ## Consuming applications
 

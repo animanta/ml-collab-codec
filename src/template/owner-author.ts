@@ -8,8 +8,8 @@ import { TAGS, TemplateError, reject } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
 import { referenceKey, referenceOf } from "./owners.ts";
 import type { OwnerRead, OwnerReads, PinnedReference } from "./owners.ts";
-import { projectTemplate } from "./projection.ts";
-import { pathOf } from "./scope.ts";
+import { projectTemplate } from "./project.ts";
+import { pathOf } from "./rows.ts";
 
 /**
  * Edits that share an answer owned by another document. They change only the referring

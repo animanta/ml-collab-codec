@@ -264,3 +264,18 @@ export function room(table: Table, schema: TemplateSchema, authorize?: Authorize
   };
   return { authority, join };
 }
+
+/** Add a total that the condition of the first region reads, and a choice around `q`. */
+export function derived(table: Table): Table {
+  const days = { read: "terms.days", type: "integer" } as const;
+  return draft(table, contract, (author) => {
+    const [region = ""] = ids(table, "templateRegion");
+    author.compute("spare", { add: [days, { read: "hold", from: "document" }] }, region);
+    author.createChoice([{ region: author.nameRegion("q", "q"), option: "wait" }], {
+      path: "extras",
+      select: "many",
+    });
+    author.setCondition(region, { less: [{ read: "spare" }, { value: 60 }] });
+    author.setAnswer([], "extras.wait", true);
+  });
+}

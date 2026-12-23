@@ -8,7 +8,7 @@ import { TAGS, isTemplateTag, reject, within } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
 import type { CapturedPart, ContentPosition, MatchedInput, TemplateMatch } from "./match-types.ts";
 import { isIsolated } from "./isolation.ts";
-import { pathOf, prop } from "./scope.ts";
+import { pathOf, prop } from "./rows.ts";
 
 /** Content that becomes an answer without losing its identity. */
 interface Move {
@@ -234,6 +234,8 @@ export class Conversion {
       elements.add(row.id);
       if (row.props["when"] !== undefined && row.tag === TAGS.region)
         reject(row.id, "a region with a condition cannot move into an answer");
+      if (row.tag === TAGS.choice || row.tag === TAGS.computed)
+        reject(row.id, "a choice or computed value cannot move into an answer");
       if (row.tag === TAGS.variable) outer.set(pathOf(row), row.id);
       if (row.tag === TAGS.connection) outer.set(pathOf(row, "to"), row.id);
       else children(table, row.id).forEach(visit);

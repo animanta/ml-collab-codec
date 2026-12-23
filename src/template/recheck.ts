@@ -7,7 +7,7 @@ import type { TemplateSchema } from "./format.ts";
 import type { TemplateMatch } from "./match-types.ts";
 import { matchTemplates } from "./match.ts";
 import type { OwnerReads } from "./owners.ts";
-import { prop } from "./scope.ts";
+import { prop } from "./rows.ts";
 
 /**
  * Everything a conversion relies on, for the guards of `client.transact`. Pass the rows of a

@@ -7,7 +7,7 @@ import { TAGS, reject } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
 import { assertPreserved } from "./preserve.ts";
 import type { OwnerReads } from "./owners.ts";
-import { evaluateTemplate } from "./projection.ts";
+import { evaluateTemplate } from "./project.ts";
 import { SequenceReader } from "./sequence.ts";
 import type { Element, Link, Sequence } from "./units.ts";
 import { pieceAt } from "./text-edges.ts";

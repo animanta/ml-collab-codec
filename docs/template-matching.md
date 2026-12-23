@@ -112,12 +112,6 @@ become answers of the copy, and the template's current answers are not carried o
 A copy cannot depend on variables around it. If an input corresponds to an existing
 variable, the call is refused and names both ends of the connection.
 
-### Link to a region of another document
-
-`PinAuthor.addRegion(parent, reference)` stores a [pinned region](pinned-regions.md) in the
-draft and returns its ID. Match with that ID and call `linkMatch` in the same
-transaction. The content becomes a use of the pinned region in one undoable step.
-
 ## Decisions
 
 The tests named T05 and T06 in `template-matching.test.ts`,
@@ -146,6 +140,8 @@ evidence.
   [#87](https://github.com/animanta/ml-collab-codec/issues/87). Such a template is refused.
 - The first difference ends a comparison. Proposed repairs follow in
   [#86](https://github.com/animanta/ml-collab-codec/issues/86).
+- A template of another document converts into a copy. A pinned reference follows in
+  [#89](https://github.com/animanta/ml-collab-codec/issues/89).
 - A linked use cannot cross the border of an isolated region. Copy the match instead.
 - Two adjacent text variables are not divided inside a word.
 - Guards accept at most 1024 reads. `contentReads` returns one for each child list and

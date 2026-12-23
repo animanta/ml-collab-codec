@@ -2,10 +2,12 @@ import { ChangeBuilder } from "../core/builder.ts";
 import type { NodeSpec } from "../core/builder.ts";
 import { createAllocator } from "../core/table.ts";
 import type { Table } from "../core/table.ts";
+import { TAGS, reject } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
 import { isolateRegion } from "./isolate.ts";
 import type { OwnerReads } from "./owners.ts";
-import { rewriteRegion } from "./rewrite.ts";
+import { Projector } from "./project.ts";
+import { Transplant } from "./transplant.ts";
 
 /** An isolated copy of a region, ready to insert into any document of the same format. */
 export function copyRegion(
@@ -23,5 +25,12 @@ export function copyRegion(
     copying: true,
     owners,
   });
-  return rewriteRegion(draft.current(), schema, newId, region);
+  const table = draft.current();
+  const row = table.get(region);
+  if (row?.tag !== TAGS.region) reject(region, "this element is not a region");
+  const projector = new Projector(table, schema.host, owners);
+  projector.document();
+  const bound = projector.bound.filter(({ scope }) => scope.instance.includes(region));
+  const [spec] = new Transplant(table, schema, newId, [row], bound).specs();
+  return typeof spec === "object" ? spec : reject(region, "this region cannot be copied");
 }

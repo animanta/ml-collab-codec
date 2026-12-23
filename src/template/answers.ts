@@ -8,7 +8,8 @@ import { isJsonArray, isJsonObject } from "../core/types.ts";
 import { reject, within } from "./format.ts";
 import { contractAt } from "./interface.ts";
 import type { Interface } from "./interface.ts";
-import { hasType, pathOf } from "./scope.ts";
+import { pathOf } from "./rows.ts";
+import { hasType } from "./contribution.ts";
 
 /** Text of a scalar as it appears in prose. */
 export function scalarText(value: JsonValue): string | undefined {

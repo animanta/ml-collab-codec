@@ -49,9 +49,6 @@ into the region and leaves the original outside. An unanswered input stays
 unanswered on both sides. An answer that only the region uses moves in without
 a choice, because nothing else loses it. Listing an object path covers its members.
 
-A linked use of a [pinned region](pinned-regions.md) brings its pin along. If uses on
-both sides share the pin, the isolated region gets one of its own.
-
 After isolation, admission refuses any edit that creates a crossing.
 
 ## Copy

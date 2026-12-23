@@ -10,10 +10,10 @@ import { contractAt } from "./interface.ts";
 import type { Interface } from "./interface.ts";
 import { isIsolated, isolation } from "./isolation.ts";
 import { Resolver } from "./resolve.ts";
-import { evaluate } from "./expression.ts";
-import type { ConditionResult } from "./expression.ts";
+import { evaluate } from "./evaluator.ts";
+import type { ConditionResult } from "./evaluator.ts";
 import { ScopeReader } from "./scope.ts";
-import type { Contribution } from "./scope.ts";
+import type { Contribution } from "./contribution.ts";
 import { SequenceReader } from "./sequence.ts";
 import type { Blank, Element, Hole, Sequence } from "./units.ts";
 
@@ -99,7 +99,7 @@ export class Pattern {
   /** Whether the template's own condition holds for recovered values. */
   condition(values: JsonObject, document: JsonObject): ConditionResult | undefined {
     const expression =
-      this.region === undefined ? undefined : this.resolver.reader.condition(this.region);
+      this.region === undefined ? undefined : this.resolver.reader.expression(this.region);
     if (expression === undefined) return undefined;
     const { table } = this.resolver.reader;
     const row = table.get(this.region ?? "");
@@ -119,7 +119,7 @@ export class Pattern {
         return { ...fact, ...(value === undefined ? {} : { value }) };
       },
       this.region ?? "",
-    );
+    ).result;
   }
 
   readText(path: string, text: string): Reading {
@@ -152,12 +152,15 @@ export class Pattern {
 
 /** Choosing between shown and hidden parts is a search over alternatives, which #87 adds. */
 function refuseConditions(reader: ScopeReader, scope: string, own: string | undefined): void {
-  const { conditional, uses } = reader.scope(scope);
+  const { conditional, computed, uses } = reader.scope(scope);
+  const [derived] = computed;
+  if (derived !== undefined)
+    reject(derived.id, "a template with a computed value cannot be matched yet");
   const nested = conditional.find(({ id }) => id !== own);
   if (nested !== undefined)
     reject(nested.id, "a template with a condition inside it cannot be matched yet");
   for (const use of uses) {
-    if (reader.condition(reader.regionOf(use).id) !== undefined)
+    if (reader.expression(reader.regionOf(use).id) !== undefined)
       reject(use.id, "a template with a condition inside it cannot be matched yet");
     refuseConditions(reader, use.id, reader.regionOf(use).id);
   }

@@ -97,6 +97,41 @@ export const quote = defineTemplateSchema({
   },
 });
 
+/** The host decides that prices are exact decimals and that a currency is an ordinary field. */
+export const offer = defineTemplateSchema({
+  id: "offer",
+  version: "1",
+  rootTag: "offer",
+  $defs: { money: { type: "string", "x-decimal": true } },
+  components: {
+    offer: {
+      identity: "stable",
+      props: {
+        type: "object",
+        properties: { installation: { type: "string", enum: ["yes", "no"] } },
+      },
+      content: { mode: "element", allowedTags: ["service", "note"] },
+    },
+    note: { identity: "stable", props: { type: "object" }, content: { mode: "mixed" } },
+    service: {
+      identity: "stable",
+      props: {
+        type: "object",
+        properties: {
+          name: text,
+          units: { type: "integer", minimum: 0 },
+          price: { $ref: "#/$defs/money" },
+          currency: { type: "string", enum: ["EUR", "USD"] },
+          rate: { type: "number" },
+        },
+        required: ["units", "price", "currency"],
+        additionalProperties: false,
+      },
+      content: { mode: "none" },
+    },
+  },
+});
+
 function value<T>(result: Result<T>): T {
   if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
   return result.value;

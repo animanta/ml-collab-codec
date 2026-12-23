@@ -1,3 +1,4 @@
+import { readPath } from "../composition/native.ts";
 import { DOCUMENT_LIMITS, normalizeDocument } from "../core/document-check.ts";
 import { publicId } from "../core/supplied.ts";
 import type { SchemaProfile } from "../core/schema.ts";
@@ -5,12 +6,21 @@ import { ROOT_ID, TEXT_TAG, children, textOf } from "../core/table.ts";
 import type { Table, TableNode } from "../core/table.ts";
 import type { ComponentNode, ContentItem, JsonValue } from "../core/types.ts";
 import { scalarText } from "./answers.ts";
-import { joinText, rekey, withoutVariables } from "./content.ts";
+import { hiddenRegion, joinText, rekey, withoutHidden, withoutPlaceholders } from "./content.ts";
+import { evaluate, readsOf } from "./expression.ts";
+import type { ConditionResult, TemplateRead } from "./expression.ts";
 import { TAGS, reject } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
 import type { OwnerReads } from "./owners.ts";
+import { markLive, ownerOf } from "./resolved.ts";
+import type {
+  Resolved,
+  Slot,
+  TemplateCondition,
+  TemplateInput,
+  TemplateInputAddress,
+} from "./resolved.ts";
 import { Resolver } from "./resolve.ts";
-import type { Resolved, Slot, TemplateInput } from "./resolve.ts";
 import { ScopeReader, pathOf, prop } from "./scope.ts";
 
 /** Bounds nested linked uses, whose expansion can grow faster than the document. */
@@ -23,12 +33,19 @@ export interface TemplateScope {
   readonly inputs: readonly TemplateInput[];
   /** Answers and connections whose path has no use left. They stay until removed. */
   readonly unused: readonly string[];
+  /** Conditions of the regions in this scope, in document order. */
+  readonly conditions: readonly TemplateCondition[];
+  /** The linked use lies in a region that is left out. */
+  readonly dormant: boolean;
   /** Projected content of a linked use. */
   readonly content?: readonly ContentItem[];
 }
 
 export interface TemplateProjection {
-  /** Host content. An unanswered variable stays in place as a `templateVariable` node. */
+  /**
+   * Host content. An unanswered variable stays in place as a `templateVariable` node, and a
+   * region whose condition is pending as an empty `templateRegion` node.
+   */
   readonly root: ComponentNode;
   readonly complete: boolean;
   /** The document's own scope first, then linked uses in document order. */
@@ -37,11 +54,20 @@ export interface TemplateProjection {
   readonly detached: readonly string[];
 }
 
+interface Rendered {
+  readonly scope: Resolved;
+  readonly dormant: boolean;
+  readonly region?: string;
+  content?: readonly ContentItem[];
+}
+
 class Projector {
-  readonly scopes: TemplateScope[] = [];
+  readonly rendered: Rendered[] = [];
   readonly absent = new Map<string, Set<string>>();
   readonly resolver: Resolver;
   private readonly showing = new Set<Slot>();
+  /** Whether the content being rendered is shown. */
+  private state: ConditionResult["state"] = "met";
   private nodes = 0;
 
   constructor(
@@ -53,23 +79,97 @@ class Projector {
   }
 
   /** Render a scope and record it, keeping scopes in document order. */
-  scope(resolved: Resolved, use: TableNode | undefined): ContentItem[] {
-    if (this.scopes.length >= MAX_INSTANCES)
+  scope(scope: Resolved, use: TableNode | undefined): ContentItem[] {
+    if (this.rendered.length >= MAX_INSTANCES)
       reject(use?.id ?? ROOT_ID, "linked uses expand beyond the supported limit");
-    const { instance, inputs, unused } = resolved;
-    const index = this.scopes.length;
-    const base = { instance, inputs: [...inputs.values()], unused };
-    this.scopes.push(base);
-    if (use === undefined) return this.render(children(this.table, ROOT_ID), resolved, "");
+    const dormant = this.state === "unmet";
+    if (use === undefined) {
+      this.rendered.push({ scope, dormant });
+      return this.render(children(this.table, ROOT_ID), scope, "");
+    }
     const region = this.resolver.reader.regionOf(use);
-    const prefix = instance.map((id) => `${id}/`).join("");
-    const content = rekey(
-      joinText(this.render(children(this.table, region.id), resolved, prefix)),
-      this.host,
-      `${use.id}/`,
-    );
-    this.scopes[index] = { ...base, region: region.id, content };
+    const record: Rendered = { scope, dormant, region: region.id };
+    this.rendered.push(record);
+    const prefix = scope.instance.map((id) => `${id}/`).join("");
+    const content = rekey(joinText(this.region(region, scope, prefix)), this.host, `${use.id}/`);
+    record.content = content;
     return content;
+  }
+
+  /** Every region is rendered, so an answer that is out of use still has to be valid. */
+  private region(row: TableNode, scope: Resolved, prefix: string): ContentItem[] {
+    const rows = children(this.table, row.id);
+    const state = this.condition(row, scope);
+    if (state === "met") return this.render(rows, scope, prefix);
+    const outer = this.state;
+    if (outer !== "unmet") this.state = state;
+    const content = this.render(rows, scope, prefix);
+    this.state = outer;
+    return [hiddenRegion(prefix + row.id, state, content)];
+  }
+
+  private condition(row: TableNode, scope: Resolved): ConditionResult["state"] {
+    const expression = this.resolver.reader.condition(row.id);
+    if (expression === undefined) return "met";
+    const source = ({ from }: TemplateRead): Resolved =>
+      from === undefined ? scope : (this.resolver.document ?? scope);
+    const { state, waitingFor } = evaluate(
+      expression,
+      (read) => this.resolver.fact(read, source(read)),
+      row.id,
+    );
+    const dormant = this.state === "unmet";
+    const reads = readsOf(expression);
+    const addresses = (list: readonly TemplateRead[]): TemplateInputAddress[] => {
+      const owners = list.map((read) => ownerOf(source(read), read.read));
+      return [...new Map(owners.map((owner) => [JSON.stringify(owner), owner])).values()];
+    };
+    if (!dormant)
+      for (const read of reads)
+        if (waitingFor.includes(read) || readPath(source(read).values, read.read) !== undefined)
+          markLive(source(read), read.read);
+    // Content that is shown twice evaluates its regions twice in the scope that owns it.
+    const earlier = scope.conditions.get(row.id);
+    scope.conditions.set(row.id, {
+      region: row.id,
+      state,
+      reads: addresses(reads),
+      waitingFor: addresses(waitingFor),
+      dormant: dormant && earlier?.dormant !== false,
+    });
+    return state;
+  }
+
+  /** Uses are known only after the whole document has been rendered. */
+  scopes(): TemplateScope[] {
+    return this.rendered.map(({ scope, dormant, region, content }) => ({
+      instance: scope.instance,
+      ...(region === undefined ? {} : { region }),
+      inputs: [...scope.inputs.values()].map((input) => ({
+        ...input,
+        dormant: !scope.live.has(input.path),
+      })),
+      unused: scope.unused,
+      conditions: [...scope.conditions.values()],
+      dormant,
+      ...(content === undefined ? {} : { content: withoutHidden(content) }),
+    }));
+  }
+
+  /** Whether every shown use has its answer. Pending conditions are judged separately. */
+  answered(): boolean {
+    return this.rendered.every(({ scope }) =>
+      [...scope.live].every((path) => {
+        const state = scope.inputs.get(path)?.state;
+        return state !== "unavailable" && (state !== "unanswered" || !scope.needed.has(path));
+      }),
+    );
+  }
+
+  private use(scope: Resolved, path: string, needed: boolean): void {
+    if (this.state === "unmet") return;
+    markLive(scope, path);
+    if (needed) scope.needed.add(path);
   }
 
   private render(rows: readonly TableNode[], scope: Resolved, prefix: string): ContentItem[] {
@@ -87,7 +187,7 @@ class Projector {
       case TAGS.owner:
         return [];
       case TAGS.region:
-        return this.render(children(this.table, row.id), scope, prefix);
+        return this.region(row, scope, prefix);
       case TAGS.use:
         return this.scope(this.resolver.resolve(row.id, [...scope.instance, row.id], scope), row);
       case TAGS.variable:
@@ -99,6 +199,7 @@ class Projector {
 
   private variable(row: TableNode, scope: Resolved, prefix: string): ContentItem[] {
     const path = pathOf(row);
+    this.use(scope, path, true);
     const input = scope.inputs.get(path);
     if (input === undefined || !available(input))
       return [{ id: prefix + row.id, tag: TAGS.variable, props: { path } }];
@@ -125,6 +226,8 @@ class Projector {
     for (const binding of address === undefined ? [] : (scope.bindings.get(address) ?? [])) {
       const input = scope.inputs.get(pathOf(binding));
       const name = prop(binding, "property");
+      const required = this.host.components[row.tag]?.props.required ?? [];
+      this.use(scope, pathOf(binding), required.includes(name));
       if (input?.value !== undefined && available(input)) props[name] = input.value;
       else if (id !== undefined)
         this.absent.set(id, (this.absent.get(id) ?? new Set<string>()).add(name));
@@ -143,7 +246,7 @@ class Projector {
   }
 }
 
-function available({ state }: TemplateInput): boolean {
+function available({ state }: Pick<TemplateInput, "state">): boolean {
   return state !== "unanswered" && state !== "unavailable";
 }
 
@@ -168,18 +271,24 @@ export function evaluateTemplate(
   const projector = new Projector(table, schema.host, owners);
   const row = table.get(ROOT_ID) ?? reject(ROOT_ID, "table has no root");
   const scope = projector.resolver.resolve(ROOT_ID, []);
-  const root = projector.node(row, scope, "", projector.scope(scope, undefined));
-  const { diagnostics } = normalizeDocument(withoutVariables(root), schema.host, projector.absent);
-  const first = diagnostics[0];
+  const built = projector.node(row, scope, "", projector.scope(scope, undefined));
+  const root = { ...built, content: withoutHidden(built.content ?? []) };
+  const { diagnostics } = normalizeDocument(
+    withoutPlaceholders(root),
+    schema.host,
+    projector.absent,
+  );
+  const scopes = projector.scopes();
+  // The definition may lie in a region that is still undecided.
+  const undecided = scopes.some(({ conditions }) =>
+    conditions.some(({ state, dormant }) => state === "pending" && !dormant),
+  );
+  const first = diagnostics.find(({ code }) => !undecided || code !== "danglingReference");
   if (first !== undefined) reject(first.path, `projected document: ${first.message}`);
   const projection = {
     root,
-    complete: projector.scopes.every(({ inputs }) =>
-      inputs.every(
-        ({ state, optional }) => state !== "unavailable" && (state !== "unanswered" || optional),
-      ),
-    ),
-    scopes: projector.scopes,
+    complete: !undecided && projector.answered(),
+    scopes,
     detached: projector.resolver.reader.detachedBindings().map(({ id }) => id),
   };
   return { projection, resolver: projector.resolver };

@@ -9,6 +9,8 @@ import { ROOT_ID } from "../core/table.ts";
 import type { Table, TableNode } from "../core/table.ts";
 import type { JsonValue } from "../core/types.ts";
 import { isJsonObject } from "../core/types.ts";
+import { mapReads } from "./expression.ts";
+import type { TemplateRead } from "./expression.ts";
 import { TAGS, TemplateError, contractProblem, reject, within } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
 import { contractAt } from "./interface.ts";
@@ -27,6 +29,8 @@ interface Write {
 class Renamer {
   readonly writes: Write[] = [];
   readonly reads: ActionRead[] = [];
+  /** Rewritten conditions by region. One condition can read the path in two scopes. */
+  private readonly conditions = new Map<string, JsonValue>();
   private readonly renamed = new Set<string>();
   private readonly visited = new Set<string>();
   private readonly keys: readonly string[];
@@ -49,7 +53,7 @@ class Renamer {
     this.visited.add(id);
     const { from, to } = this;
     const { reader } = this.resolver;
-    const { variables, bindings, uses } = reader.scope(id);
+    const { variables, bindings, uses, conditional } = reader.scope(id);
     const { answers, connections, owners } = reader.carriers(id);
     const model = this.resolver.model(id);
     if (model.content.has(to) || contractAt(model, to) !== undefined)
@@ -72,6 +76,12 @@ class Renamer {
         reject(row.id, `${from}: the host names this member of a bound property`, from);
       this.site(row);
     }
+    for (const row of conditional)
+      if (this.condition(row, (read) => read.from === undefined)) this.renamed.add(row.id);
+    // The document owns these reads. A linked use may have its own input with the same path.
+    if (id === ROOT_ID)
+      for (const row of this.table.values())
+        if (row.tag === TAGS.region) this.condition(row, (read) => read.from !== undefined);
     for (const row of answers) this.answer(row);
     for (const row of connections) this.connection(row, "path");
     for (const row of owners) {
@@ -87,17 +97,18 @@ class Renamer {
   /** Every scope that shares a renamed element, starting with the document. */
   run(): void {
     this.scope(ROOT_ID);
-    if (this.renamed.size === 0)
-      reject(this.from, "no variable, binding or connection uses this path");
+    if (this.renamed.size === 0 && this.conditions.size === 0)
+      reject(this.from, "no variable, binding, condition or connection uses this path");
     const { reader } = this.resolver;
     const uses = [...this.table.values()].filter(({ tag }) => tag === TAGS.use);
     for (let found = true; found;) {
       const next = uses.find((use) => {
         if (this.visited.has(use.id)) return false;
-        const { variables, bindings, uses: nested } = reader.scope(use.id);
+        const { variables, bindings, conditional, uses: nested } = reader.scope(use.id);
         const rows = [
           ...variables,
           ...bindings,
+          ...conditional,
           ...nested.flatMap(({ id }) => reader.carriers(id).connections),
         ];
         return rows.some(({ id }) => this.renamed.has(id));
@@ -105,6 +116,7 @@ class Renamer {
       if (next !== undefined) this.scope(next.id);
       found = next !== undefined;
     }
+    for (const [id, when] of this.conditions) this.write(id, ["when"], when);
   }
 
   private contains(path: string): boolean {
@@ -134,6 +146,24 @@ class Renamer {
       this.renamed.add(row.id);
       this.write(row.id, ["contract"], next);
     }
+  }
+
+  /** Returns whether a selected read changed. */
+  private condition(row: TableNode, selected: (read: TemplateRead) => boolean): boolean {
+    const when = this.conditions.get(row.id) ?? row.props["when"];
+    if (when === undefined) return false;
+    const next = mapReads(when, (read) => {
+      if (!selected(read)) return read;
+      const moved = this.moved(read.read);
+      if (moved !== undefined) return { ...read, read: moved };
+      if (!this.contains(read.read) || read.contract === undefined) return read;
+      const nested = this.keys.slice(segments(read.read).length);
+      const contract = renameContract(read.contract, nested, this.oldName, this.newName);
+      return contract === read.contract ? read : { ...read, contract };
+    });
+    if (next === when) return false;
+    this.conditions.set(row.id, next);
+    return true;
   }
 
   private answer(row: TableNode): void {

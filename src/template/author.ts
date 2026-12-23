@@ -8,11 +8,12 @@ import type { TableNode } from "../core/table.ts";
 import type { JsonObject, JsonValue } from "../core/types.ts";
 import { isJsonObject } from "../core/types.ts";
 import { answerText, assign, sameValue, scalarText } from "./answers.ts";
+import type { TemplateExpression } from "./expression.ts";
 import { TAGS, reject, within } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
 import type { OwnerReads } from "./owners.ts";
 import { projectTemplate } from "./project.ts";
-import type { TemplateInput } from "./resolve.ts";
+import type { TemplateInput } from "./resolved.ts";
 import { pathOf, prop } from "./scope.ts";
 
 export interface VariableUse {
@@ -151,6 +152,14 @@ export class TemplateAuthor {
         this.builder.moveNode(row.id, id, this.row(id).children.length);
     this.check();
     return id;
+  }
+
+  /** Show a region only while a condition is met. `undefined` shows it always. */
+  setCondition(region: string, condition: TemplateExpression | undefined): this {
+    if (this.row(region).tag !== TAGS.region) reject(region, "only a region can have a condition");
+    this.builder.set(region, "when", condition as JsonValue | undefined);
+    this.check();
+    return this;
   }
 
   /** Repeat a region of this document. The new use starts without answers. */

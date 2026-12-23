@@ -1093,6 +1093,15 @@ reports it as a local check, which decoding performs. Every other
 requirement of the host schema stands, and a projection must satisfy the
 unchanged host schema. Missing answers make a projection incomplete, not invalid.
 
+### Conditions and exact decimals
+
+[Conditions and exact decimals](template-conditions.md) defines the operators, the
+decimal text and the reasons for them. A condition is `met`, `unmet` or `pending`.
+It is pending only while an unknown input can change the result. Types are checked
+before any input is answered. A read names its scope and never falls back to an
+outer input with the same path. Leaving a region out keeps its answers and their
+identity. Integers and decimals compare exactly. A `number` contract is refused.
+
 ### Shared owners
 
 [Shared values](shared-values.md) defines the pinned reference and the link to an

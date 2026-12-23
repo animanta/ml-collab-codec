@@ -6,6 +6,8 @@ import { ROOT_ID, children } from "../core/table.ts";
 import type { Table, TableNode } from "../core/table.ts";
 import type { JsonObject, JsonValue } from "../core/types.ts";
 import { isJsonObject } from "../core/types.ts";
+import { parseExpression, readsOf } from "./expression.ts";
+import type { Expression, TemplateRead } from "./expression.ts";
 import { TAGS, contractProblem, reject, within } from "./format.ts";
 
 /** One use of a path, with the contract facts it contributes. */
@@ -27,6 +29,8 @@ interface ScopeRows {
   readonly variables: readonly TableNode[];
   readonly bindings: readonly TableNode[];
   readonly uses: readonly TableNode[];
+  /** Regions with a condition, which is evaluated in this scope. */
+  readonly conditional: readonly TableNode[];
 }
 
 export function prop(row: TableNode, name: string): string {
@@ -44,6 +48,20 @@ export function pathOf(row: TableNode, name = "path"): string {
   return path;
 }
 
+/** Follow local `$ref`s of one schema. Members keep theirs. */
+export function resolveReference(
+  schema: JsonValue | undefined,
+  definitions: JsonObject,
+): JsonValue | undefined {
+  for (let depth = 0; depth < 32 && isJsonObject(schema); depth++) {
+    const { $ref: ref, ...rest }: JsonObject = schema;
+    if (typeof ref !== "string") break;
+    const target: JsonValue | undefined = definitions[ref.replace("#/$defs/", "")];
+    schema = { ...(isJsonObject(target) ? target : {}), ...rest };
+  }
+  return schema;
+}
+
 /** Resolve a declared property to its own schema, following a local `$ref`. */
 function hostContract(host: SchemaProfile, tag: string, property: string): JsonObject | undefined {
   const component = host.standardProps[tag];
@@ -51,18 +69,14 @@ function hostContract(host: SchemaProfile, tag: string, property: string): JsonO
   let schema: JsonValue | undefined = getAtPath(component, ["properties", property]);
   if (schema === undefined)
     return host.components[tag]?.props.additional?.kind === "reject" ? undefined : {};
-  for (let depth = 0; depth < 32 && isJsonObject(schema); depth++) {
-    const { $ref: ref, ...rest }: JsonObject = schema;
-    if (typeof ref !== "string") break;
-    const target: JsonValue | undefined = host.definitions[ref.replace("#/$defs/", "")];
-    schema = { ...(isJsonObject(target) ? target : {}), ...rest };
-  }
+  schema = resolveReference(schema, host.definitions);
   // A host default fills an absent property. It is not a decision by the template's author.
   return isJsonObject(schema)
     ? Object.fromEntries(
         Object.entries(schema).filter(
           ([key]) =>
-            !key.startsWith("x-") &&
+            // Other annotations describe the property, not the value.
+            (!key.startsWith("x-") || key === "x-decimal") &&
             ![
               "default",
               "title",
@@ -83,6 +97,7 @@ export class ScopeReader {
   private readonly scopes: Map<string, ScopeRows>;
   private readonly contributed: Map<string, readonly Contribution[]>;
   private readonly bound: readonly TableNode[];
+  private readonly conditions: Map<string, Expression>;
 
   constructor(
     readonly table: Table,
@@ -91,6 +106,7 @@ export class ScopeReader {
   ) {
     this.scopes = earlier?.scopes ?? new Map<string, ScopeRows>();
     this.contributed = earlier?.contributed ?? new Map<string, readonly Contribution[]>();
+    this.conditions = earlier?.conditions ?? new Map<string, Expression>();
     if (earlier !== undefined) {
       this.bound = earlier.bound;
       return;
@@ -106,6 +122,8 @@ export class ScopeReader {
       if (row.tag === TAGS.binding && row.parentId !== ROOT_ID && parent !== TAGS.region)
         reject(row.id, "a binding belongs to the document root or a region");
       if (row.tag === TAGS.use) this.regionOf(row);
+      const when = row.tag === TAGS.region ? row.props["when"] : undefined;
+      if (when !== undefined) this.conditions.set(row.id, parseExpression(when, row.id));
     }
   }
 
@@ -116,11 +134,26 @@ export class ScopeReader {
       : reject(use.id, `linked use refers to missing region "${prop(use, "region")}"`);
   }
 
+  /** The condition of a region, or undefined when the region is always shown. */
+  condition(region: string): Expression | undefined {
+    return this.conditions.get(region);
+  }
+
+  hasConditions(): boolean {
+    return this.conditions.size > 0;
+  }
+
+  /** Paths of this scope that conditions read, wherever the conditions are. */
+  conditionPaths(id: string): readonly string[] {
+    return this.conditionReads(this.scope(id)).map(({ path }) => path);
+  }
+
   scope(id: string): ScopeRows {
     const known = this.scopes.get(id);
     if (known !== undefined) return known;
     const variables: TableNode[] = [];
     const uses: TableNode[] = [];
+    const conditional: TableNode[] = [];
     const elements = new Set<string>();
     const visit = (row: TableNode): void => {
       if (row.tag === TAGS.variable) variables.push(row);
@@ -128,6 +161,7 @@ export class ScopeReader {
       else {
         const address = publicId(row);
         if (address !== undefined) elements.add(address);
+        if (this.conditions.has(row.id)) conditional.push(row);
         for (const child of children(this.table, row.id)) visit(child);
       }
     };
@@ -142,6 +176,7 @@ export class ScopeReader {
       id,
       variables,
       uses,
+      conditional,
       bindings: this.bound.filter((row) => elements.has(prop(row, "element"))),
     };
     this.scopes.set(id, rows);
@@ -196,6 +231,7 @@ export class ScopeReader {
       const required = this.host.components[target.tag]?.props.required ?? [];
       out.push(...this.own(row, contract, !required.includes(property)));
     }
+    out.push(...this.conditionReads(scope));
     const targets = new Map<string, string>();
     for (const row of scope.bindings) {
       const key = JSON.stringify([row.props["element"], row.props["property"]]);
@@ -216,6 +252,32 @@ export class ScopeReader {
     }
     this.contributed.set(id, out);
     return out;
+  }
+
+  /**
+   * Reads of a condition are uses like any other. The document also collects every read
+   * addressed to it, once for each region however often that region is repeated.
+   */
+  private conditionReads({ id, conditional }: ScopeRows): Contribution[] {
+    const reads = (at: string, wanted: (read: TemplateRead) => boolean): Contribution[] => {
+      const condition = this.conditions.get(at);
+      const found = condition === undefined ? [] : readsOf(condition).filter(wanted);
+      return found.flatMap(({ read: path, type, contract }) =>
+        [contract ?? {}, type === undefined ? {} : { type }].map((facts) => ({
+          path,
+          facts,
+          at,
+          content: false,
+          optional: false,
+        })),
+      );
+    };
+    const local = conditional.flatMap((row) => reads(row.id, ({ from }) => from === undefined));
+    if (id !== ROOT_ID) return local;
+    const outer = [...this.conditions.keys()].flatMap((at) =>
+      reads(at, ({ from }) => from !== undefined),
+    );
+    return [...local, ...outer];
   }
 
   /** Host facts, an authored contract and a plain type merge like facts from separate uses. */

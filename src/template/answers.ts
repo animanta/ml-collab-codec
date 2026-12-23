@@ -60,7 +60,8 @@ function checkCarrier(table: Table, row: TableNode): void {
     reject(row.id, "an answer stores a value, data or content, not several", pathOf(row));
 }
 
-function typedSites(model: Interface, path: string): string[] {
+/** Uses that give the path its type. */
+export function typedSites(model: Interface, path: string): string[] {
   const sites = [...model.paths.values()].flat();
   return sites.filter((item) => within(path, item.path) && hasType(item.facts)).map(({ at }) => at);
 }

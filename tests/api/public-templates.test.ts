@@ -26,6 +26,7 @@ import {
   TemplateError,
   defineTemplateSchema,
   OwnerAuthor,
+  evaluateCondition,
   previewTemplateImpact,
   readOwner,
   resolveOwners,
@@ -44,13 +45,19 @@ import type {
   CompositionOptions,
   CompositionPath,
   CompositionResult,
+  ConditionInput,
+  ConditionResult,
   GuardedAction,
   ProjectedBinding,
   SemanticPlan,
+  TemplateCondition,
   TemplateDiagnostic,
+  TemplateExpression,
   TemplateImpact,
   TemplateInput,
+  TemplateInputAddress,
   TemplateProjection,
+  TemplateRead,
   TemplateSchema,
   TemplateScope,
   TextRange,
@@ -271,4 +278,40 @@ test("A component can supply another node's required property without template t
   if (decision.kind !== "decided") throw new Error(decision.reason);
   expect(decision.receipt.outcome).toBe("rejected");
   expect(decision.receipt.reason).toContain('"title" is required');
+});
+
+test("Public condition types describe stored regions and facts from the host", () => {
+  const read: TemplateRead = { read: "signed", type: "boolean" };
+  const condition: TemplateExpression = { not: read };
+  const fact: ConditionInput = { contract: { type: "boolean" }, value: false };
+  const result: ConditionResult = evaluateCondition(condition, () => fact);
+  expect(result).toEqual({ state: "met", waitingFor: [] });
+  const schema = defineTemplateSchema({
+    id: "note",
+    version: "1",
+    rootTag: "note",
+    components: {
+      note: { identity: "stable", props: { type: "object" }, content: { mode: "mixed" } },
+    },
+  });
+  const parsed = parseDocument('<note id="n">Draft</note>', schema.stored);
+  if (!parsed.ok) throw new Error(JSON.stringify(parsed.diagnostics));
+  const table = toTable(parsed.value, createAllocator());
+  const builder = new ChangeBuilder(table, { replica: "r", seq: 1 });
+  const author = new TemplateAuthor(builder, schema, createAllocator("n"));
+  const run = table.get(ROOT_ID)?.children[0] ?? "";
+  const region = author.nameRegion(run, run);
+  author.setCondition(region, condition);
+  const [stored]: readonly TemplateCondition[] =
+    projectTemplate(builder.current(), schema).scopes[0]?.conditions ?? [];
+  const signed: TemplateInputAddress = { instance: [], path: "signed" };
+  expect(stored).toEqual({
+    region,
+    state: "pending",
+    reads: [signed],
+    waitingFor: [signed],
+    dormant: false,
+  });
+  author.setCondition(region, undefined);
+  expect(projectTemplate(builder.current(), schema).complete).toBe(true);
 });

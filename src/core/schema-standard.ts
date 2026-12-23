@@ -1,6 +1,8 @@
 import { Validator } from "@cfworker/json-schema";
 import type { JsonObject, JsonValue } from "./types.ts";
+import { isJsonArray, isJsonObject } from "./types.ts";
 import { copyJson, newWalk } from "./json-copy.ts";
+import { DECIMAL_PATTERN } from "./decimal.ts";
 import { type Diagnostic, diag } from "./diagnostics.ts";
 import { JSON_SCHEMA_DIALECT } from "./schema-definition.ts";
 
@@ -37,12 +39,32 @@ export function withDefinitions(schema: JsonObject, definitions: JsonObject): Js
   return { $schema: JSON_SCHEMA_DIALECT, $defs: definitions, ...schema };
 }
 
+const DATA_KEYWORDS = new Set(["enum", "const", "default", "examples"]);
+const NAMED_SCHEMAS = new Set(["properties", "$defs"]);
+
+/**
+ * Give `x-decimal` its meaning as a standard assertion, so it also holds inside variants and
+ * references. Hosts cannot write `allOf`, which therefore identifies this assertion in errors.
+ */
+function withDecimals(schema: JsonValue): JsonValue {
+  if (isJsonArray(schema)) return schema.map(withDecimals);
+  if (!isJsonObject(schema)) return schema;
+  const members = Object.entries(schema).map(([key, value]): [string, JsonValue] => {
+    if (DATA_KEYWORDS.has(key)) return [key, value];
+    if (!NAMED_SCHEMAS.has(key) || !isJsonObject(value)) return [key, withDecimals(value)];
+    const named = Object.entries(value).map(([name, item]) => [name, withDecimals(item)] as const);
+    return [key, Object.fromEntries(named)];
+  });
+  if (schema["x-decimal"] === true) members.push(["allOf", [{ pattern: DECIMAL_PATTERN }]]);
+  return Object.fromEntries(members);
+}
+
 const cache = new WeakMap<JsonObject, Validator>();
 
 function validatorFor(schema: JsonObject): Validator {
   const cached = cache.get(schema);
   if (cached !== undefined) return cached;
-  const created = new Validator(schema, "2020-12", false);
+  const created = new Validator(withDecimals(schema) as JsonObject, "2020-12", false);
   cache.set(schema, created);
   return created;
 }
@@ -99,7 +121,11 @@ export function standardDiagnostics(
     if (seen.has(key)) continue;
     seen.add(key);
     const code = error.keyword === "required" ? "missingRequired" : "invalidValue";
-    diagnostics.push(diag(code, at, error.error));
+    const decimal =
+      error.keyword === "pattern" && error.keywordLocation.endsWith("/allOf/0/pattern");
+    diagnostics.push(
+      diag(code, at, decimal ? 'expected an exact decimal such as "12.50"' : error.error),
+    );
   }
   if (diagnostics.length === 0)
     diagnostics.push(diag("invalidValue", path, "value does not match its schema"));

@@ -3,8 +3,8 @@
 Mark a value in an ordinary document as a variable, reuse a region of the same
 document, and preview either change before accepting it. This guide defines the
 native format chosen for the [document-derived templates](design/document-derived-templates.md).
-Repetition and conditions still use the earlier
-[native composition](native-templates.md) elements. See the
+[Conditions and exact decimals](template-conditions.md) extend it. Repetition still
+uses the earlier [native composition](native-templates.md) elements. See the
 [implementation inventory](../PLANS.md#document-derived-templates) for the remaining work.
 
 ## Set up a host format
@@ -34,15 +34,15 @@ after `bun run build`.
 </agreement>
 ```
 
-| Element              | Meaning                                                                                                   |
-| -------------------- | --------------------------------------------------------------------------------------------------------- |
-| `templateVariable`   | Shows the answer at `path` as text. With `type="content"` it shows document nodes.                        |
-| `templateBinding`    | Supplies one `property` of the `element` with that ID. The element itself holds no value.                 |
-| `templateAnswer`     | The only stored copy of an answer. It is a child of the document root or of a linked use.                 |
-| `templateRegion`     | Names a range of siblings. It changes no binding and does not appear in the projection.                   |
-| `templateUse`        | Repeats a region of the same document with its own answers.                                               |
-| `templateConnection` | Lets the input `path` of a linked use share the variable `to` of the enclosing scope, answered or not.    |
-| `templateOwner`      | Takes the input `path` from another document at an exact revision. See [shared values](shared-values.md). |
+| Element              | Meaning                                                                                                                     |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `templateVariable`   | Shows the answer at `path` as text. With `type="content"` it shows document nodes.                                          |
+| `templateBinding`    | Supplies one `property` of the `element` with that ID. The element itself holds no value.                                   |
+| `templateAnswer`     | The only stored copy of an answer. It is a child of the document root or of a linked use.                                   |
+| `templateRegion`     | Names a range of siblings. It changes no binding. A `when` [condition](template-conditions.md) decides whether it is shown. |
+| `templateUse`        | Repeats a region of the same document with its own answers.                                                                 |
+| `templateConnection` | Lets the input `path` of a linked use share the variable `to` of the enclosing scope, answered or not.                      |
+| `templateOwner`      | Takes the input `path` from another document at an exact revision. See [shared values](shared-values.md).                   |
 
 An answer uses one carrier: child text for a string, child nodes for content,
 `value` for a number or boolean, and `data` for an array or object.
@@ -61,7 +61,7 @@ inside `client.transact` for one undoable step. Call it over a detached
 document and each linked use, the inputs with their contract, sites, state and
 value. An unanswered variable stays in the projected content as a
 `templateVariable` node so that a host can show a placeholder. `complete` is
-false while a needed answer is missing. `previewTemplateImpact` compares
+false while a needed answer is missing or a condition is pending. `previewTemplateImpact` compares
 linked uses before and after a source edit.
 
 `editsOnlyAnswers(changes, table)` recognizes a request that only fills. Use it
@@ -75,7 +75,7 @@ references to them stay inside the repeated copy.
 
 `planTemplateRename(table, schema, "terms.days", "period")` renames the last
 segment of a path. It covers every variable, binding, contract, answer and
-connection that shares the path, including linked uses of a renamed region and
+connection that shares the path, every condition that reads it, including linked uses of a renamed region and
 members stored inside an object answer. Submit the plan with
 `submitSemanticPlan` for one undoable step.
 
@@ -92,7 +92,8 @@ refused if a hidden element uses either path.
 `templateValidator` keeps the evaluation of the last accepted document. An edit
 of ordinary content outside regions, answers and bound elements needs no
 projection. Filling an answer evaluates the filled scope, the linked uses
-connected to it and the scopes that contain them. Every other edit, and every
+connected to it and the scopes that contain them. A new value for an input that
+a condition reads can show or hide a region, so it is not such a fill. Every other edit, and every
 edit the quick path cannot accept, gets the complete projection, which also
 writes the diagnostic. Random edits check that both paths decide alike.
 
@@ -149,5 +150,5 @@ another document supplies answers through a link, not through a second copy.
 ## Limits
 
 - Restricted views do not yet hide an answer while showing its uses.
-- Exact decimals are open in [#75](https://github.com/animanta/ml-collab-codec/issues/75).
-  A number that does not survive conversion, such as "12.50", is reported.
+- A JSON number that does not survive conversion, such as "12.50", is reported. Use an
+  [exact decimal](template-conditions.md#exact-decimals) to keep the digits.

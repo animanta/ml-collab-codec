@@ -253,7 +253,18 @@ export { defineTemplateSchema, TemplateError } from "./template/format.ts";
 export type { TemplateDiagnostic, TemplateSchema } from "./template/format.ts";
 export { projectTemplate } from "./template/project.ts";
 export type { TemplateProjection, TemplateScope } from "./template/project.ts";
-export type { TemplateInput } from "./template/resolve.ts";
+export type {
+  TemplateCondition,
+  TemplateInput,
+  TemplateInputAddress,
+} from "./template/resolved.ts";
+export { evaluateCondition } from "./template/expression.ts";
+export type {
+  ConditionInput,
+  ConditionResult,
+  TemplateExpression,
+  TemplateRead,
+} from "./template/expression.ts";
 export { TemplateAuthor } from "./template/author.ts";
 export type { TextRange, VariableUse } from "./template/author.ts";
 export { templateValidator } from "./template/admission.ts";

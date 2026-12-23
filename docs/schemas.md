@@ -111,6 +111,7 @@ Library annotations:
 | `"x-reference": "definition"` | this string is a unique domain key (a second definition of the same value is `duplicateId`) |
 | `"x-reference": "reference"`  | this string must name an existing definition in the final state (`danglingReference`)       |
 | `"x-encoding": "comma"`       | a primitive array may be written as a comma attribute (`tags="a,b"`)                        |
+| `"x-decimal": true`           | this string is an exact decimal such as `"12.50"`; the authored digits are kept as written  |
 
 Component options: `identity` (`"stable"` nodes carry persistent ids), `content.mode`
 (`"mixed"` text and components, `"element"` components only — whitespace between them is

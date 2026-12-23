@@ -1,6 +1,6 @@
 import { canonicalJson, DecodeError } from "./change-codec.ts";
 import { isSafeKey } from "./json-path.ts";
-import { isJsonObject, type JsonObject, type JsonValue } from "./types.ts";
+import { isJsonArray, isJsonObject, type JsonObject, type JsonValue } from "./types.ts";
 import type { Table, TableNode } from "./table.ts";
 
 export interface ActionRead {
@@ -38,13 +38,24 @@ export function* compositionOccurrences(
       yield row;
 }
 
+/** Paths that the condition of a region reads, from any scope. */
+function conditionReads(value: JsonValue | undefined): JsonValue[] {
+  if (isJsonArray(value)) return value.flatMap(conditionReads);
+  if (!isJsonObject(value)) return [];
+  const { read } = value;
+  return read === undefined ? Object.values(value).flatMap(conditionReads) : [read];
+}
+
 /** Rows addressing a related path, wherever they are. The path itself may be unused. */
 export function* templatePathRows(table: Table, path: string): IterableIterator<TableNode> {
   const related = (value: JsonValue | undefined): boolean =>
     typeof value === "string" &&
     (`${value}.`.startsWith(`${path}.`) || `${path}.`.startsWith(`${value}.`));
   for (const row of table.values())
-    if (row.tag.startsWith("template") && (related(row.props["path"]) || related(row.props["to"])))
+    if (
+      row.tag.startsWith("template") &&
+      [row.props["path"], row.props["to"], ...conditionReads(row.props["when"])].some(related)
+    )
       yield row;
 }
 
@@ -83,7 +94,9 @@ function read(table: Table, target: ActionRead): string {
   if (target.templatePath !== undefined)
     return canonicalJson(
       [...templatePathRows(table, target.templatePath)]
-        .map(({ id, props }) => canonicalJson([id, props["path"] ?? null, props["to"] ?? null]))
+        .map(({ id, props }) =>
+          canonicalJson([id, props["path"] ?? null, props["to"] ?? null, props["when"] ?? null]),
+        )
         .sort(),
     );
   const { property, objectPath } = target;

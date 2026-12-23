@@ -28,8 +28,13 @@ export function previewTemplateImpact(
     );
   const old = uses(before);
   const next = uses(after);
-  const view = ({ content, inputs }: TemplateScope): string =>
-    JSON.stringify([content, inputs.map(({ path, state, contract }) => [path, state, contract])]);
+  const view = ({ content, inputs, conditions, dormant }: TemplateScope): string =>
+    JSON.stringify([
+      content,
+      inputs.map(({ path, state, contract, dormant }) => [path, state, contract, dormant]),
+      conditions,
+      dormant,
+    ]);
   return [
     ...[...next].map(([key, scope]): TemplateImpact => {
       const previous = old.get(key);

@@ -143,6 +143,10 @@ export class SchemaCompiler {
           ),
         );
     }
+    if (raw["x-decimal"] === true && raw["type"] !== "string")
+      this.diagnostics.push(
+        diag("invalidSchema", `${path}.x-decimal`, "x-decimal requires a string type"),
+      );
     const reference = raw["x-reference"];
     if (reference === "definition" || reference === "reference") {
       if (raw["type"] === "string") out["reference"] = reference;

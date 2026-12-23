@@ -5,18 +5,23 @@ import type { Table, TableNode } from "./table.ts";
 
 export interface ActionRead {
   readonly node: string;
-  /** A top-level property. Omitting both selectors reads the node's ordered children. */
+  /** A top-level property. Without any selector, the node's ordered children are read. */
   readonly property?: string;
   /** Nested object keys relative to property, with ancestor shape checks. */
   readonly objectPath?: readonly string[];
   /** Every template element whose path equals, contains or belongs to this dotted path. */
   readonly templatePath?: string;
+  /** All properties of the node, including any that are added later. */
+  readonly properties?: true;
+  /** The sibling that directly follows the node, or that there is none. */
+  readonly next?: true;
 }
 
 export interface ActionGuard extends ActionRead {
   readonly expected: string;
 }
 
+const SELECTORS = ["property", "templatePath", "properties", "next"] as const;
 const MAX_READS = 1024;
 const MAX_BYTES = 256_000;
 
@@ -88,6 +93,11 @@ function read(table: Table, target: ActionRead): string {
         )
         .sort(),
     );
+  if (target.properties === true) return canonicalJson([row.tag, row.props]);
+  if (target.next === true) {
+    const siblings = table.get(row.parentId ?? "")?.children ?? [];
+    return canonicalJson([row.parentId, siblings[siblings.indexOf(row.id) + 1] ?? null]);
+  }
   const { property, objectPath } = target;
   if (property !== undefined && objectPath !== undefined)
     return canonicalJson([row.tag, objectRead(row.props, property, objectPath)]);
@@ -109,6 +119,11 @@ export function staleAction(table: Table, guards: readonly ActionGuard[]): boole
   return guards.some((guard) => read(table, guard) !== guard.expected);
 }
 
+/** Whether any read gives another result than it did in the earlier table. */
+export function readsChanged(before: Table, after: Table, reads: readonly ActionRead[]): boolean {
+  return reads.some((target) => read(before, target) !== read(after, target));
+}
+
 export function decodeActionGuards(value: unknown): ActionGuard[] {
   if (!Array.isArray(value) || value.length === 0 || value.length > MAX_READS)
     throw new DecodeError("meta.guards", "expected 1–1024 action reads");
@@ -118,19 +133,19 @@ export function decodeActionGuards(value: unknown): ActionGuard[] {
     if (typeof item !== "object" || item === null || Array.isArray(item))
       throw new DecodeError(at, "expected action read");
     const raw = item as Record<string, unknown>;
-    const { node, property, objectPath, templatePath, expected } = raw;
+    const { node, property, objectPath, templatePath, properties, next, expected } = raw;
     if (
       Object.keys(raw).some(
-        (key) => !["node", "property", "objectPath", "templatePath", "expected"].includes(key),
+        (key) => !["node", "objectPath", "expected", ...SELECTORS].includes(key),
       ) ||
+      SELECTORS.filter((key) => raw[key] !== undefined).length > 1 ||
+      [properties, next].some((flag) => flag !== undefined && flag !== true) ||
       typeof node !== "string" ||
       node.length === 0 ||
       (property !== undefined && (typeof property !== "string" || property.length === 0)) ||
       (objectPath !== undefined && (property === undefined || !isObjectPath(objectPath))) ||
       (templatePath !== undefined &&
-        (typeof templatePath !== "string" ||
-          templatePath.length === 0 ||
-          property !== undefined)) ||
+        (typeof templatePath !== "string" || templatePath.length === 0)) ||
       typeof expected !== "string"
     )
       throw new DecodeError(at, "invalid action read");
@@ -146,6 +161,8 @@ export function decodeActionGuards(value: unknown): ActionGuard[] {
       ...(property === undefined ? {} : { property }),
       ...(objectPath === undefined ? {} : { objectPath: [...objectPath] }),
       ...(templatePath === undefined ? {} : { templatePath }),
+      ...(properties === undefined ? {} : { properties: true }),
+      ...(next === undefined ? {} : { next: true }),
       expected,
     };
   });

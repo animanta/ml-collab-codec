@@ -140,7 +140,7 @@ export class RestrictedAuthority {
       validators,
       authorize: (actor, changes, current) => this.scopedAllowed(actor, changes, current),
       authorizeActionReads: (actor, reads, current) =>
-        reads.every(({ node, property, templatePath }) => {
+        reads.every(({ node, property, templatePath, properties, next }) => {
           const row = current.get(node);
           if (row === undefined || !canSee(current, profile, node, actor)) return false;
           if (templatePath !== undefined) {
@@ -148,8 +148,14 @@ export class RestrictedAuthority {
               if (!canSee(current, profile, id, actor)) return false;
             return true;
           }
+          if (next === true) {
+            const siblings = current.get(row.parentId ?? "")?.children ?? [];
+            const following = siblings[siblings.indexOf(node) + 1];
+            return following === undefined || canSee(current, profile, following, actor);
+          }
           return (
             property !== undefined ||
+            properties === true ||
             row.children.every((id) => canSee(current, profile, id, actor))
           );
         }),

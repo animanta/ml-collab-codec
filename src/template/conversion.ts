@@ -64,13 +64,15 @@ export class Conversion {
   /** Pieces of split runs, by the run they came from. */
   private readonly start: { from: string; to: string; offset: number } | undefined;
   private readonly after: string | undefined;
+  /** The sibling in front of the matched content. */
+  private readonly ahead: string | undefined;
 
   constructor(
     private readonly builder: ChangeBuilder,
     schema: TemplateSchema,
     private readonly newId: () => string,
     private readonly match: TemplateMatch,
-    /** Adds the linked use or copy in front of the matched content. */
+    /** Adds the linked use or copy. */
     insert: (parent: string, index: number) => string,
   ) {
     this.before = builder.current();
@@ -82,7 +84,10 @@ export class Conversion {
     if (start.offset !== undefined && first !== undefined)
       this.start = { from: run ?? "", to: first, offset: start.offset };
     const index = start.offset === undefined ? start.index : start.index + 1;
-    this.holder = insert(start.parent, index);
+    this.ahead = builder.read(start.parent)?.children[index - 1];
+    // Behind the first matched piece, so content that arrives in front of the match stays there.
+    const empty = first === undefined || first === this.after;
+    this.holder = insert(start.parent, empty ? index : index + 1);
   }
 
   run(): string {
@@ -311,10 +316,12 @@ export class Conversion {
   }
 
   private removeRest(): void {
-    const { parent, index } = this.builder.position(this.holder);
+    const { parent } = this.builder.position(this.holder);
     const siblings = this.builder.read(parent)?.children ?? [];
+    const start = this.ahead === undefined ? 0 : siblings.indexOf(this.ahead) + 1;
     const end = this.after === undefined ? siblings.length : siblings.indexOf(this.after);
-    for (const id of siblings.slice(index + 1, end)) {
+    for (const id of siblings.slice(start, end)) {
+      if (id === this.holder) continue;
       if (this.builder.read(id)?.tag === TAGS.region)
         reject(id, "the match contains a named region");
       this.builder.deleteNode(id);

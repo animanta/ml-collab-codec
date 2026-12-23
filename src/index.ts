@@ -247,7 +247,7 @@ export type * from "./template/repair-types.ts";
 export { copyMatch, linkMatch } from "./template/link.ts";
 export type { ConvertedMatch } from "./template/link.ts";
 export { expandUse } from "./template/expand.ts";
-export { contentReads } from "./template/recheck.ts";
+export { contentReads } from "./template/content-reads.ts";
 export type {
   TemplateComputation,
   TemplateCondition,

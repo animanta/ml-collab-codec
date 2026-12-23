@@ -187,6 +187,8 @@ export interface Applicability {
 
 export interface TemplateMatch {
   readonly definition: TemplateDefinition;
+  /** The searched document. Accepting the match compares its content with the current one. */
+  readonly source: Table;
   readonly start: ContentPosition;
   /** End of the consumed content, where a caller resumes. */
   readonly end: ContentPosition;

@@ -112,7 +112,7 @@ content lies in a named region, `previewTemplateImpact` shows which linked uses 
 
 The repair is computed again first. Unrelated edits may have moved the content. If the
 content or the template has changed, the call throws a `TemplateError` and the builder
-must be discarded. Guards apply the same check at the authority. Undo restores the
+must be discarded. [Guards](template-matching.md#link-a-match) apply the same check at the authority. Undo restores the
 earlier words and keeps later work of other people.
 
 ## Decisions

@@ -151,9 +151,17 @@ stays where it was and later fills both places. Call it over a detached
 `ChangeBuilder` to preview the result.
 
 It first finds the match again in the current document. Unrelated edits may have
-moved it. If the content or the template changed, the call fails. The guards apply the
-same check to edits that reach the authority first. Without guards, text that moves
-into an answer keeps a concurrent edit.
+moved it. If the content or the template changed since the search, the call fails, even if both
+changed alike and still fit. Search again and show the new match. The match keeps the searched
+document as `source` for this comparison.
+
+The guards apply the same check to edits that reach the authority first. A changed word or property,
+a new property and something inserted between the matched rows all refuse the request. Edits outside
+the match do not, with one exception: something added directly behind a match of a single
+element or text run also refuses it, because its place beside the replacement could not be
+settled. `expandUse` with `contentReads(table, schema, [use])` treats both sides this way. Without
+guards, text that moves into an answer keeps a concurrent edit, and content inserted into the match
+ends up beside the result.
 
 The visible document, its references, existing answers and stated constraints have to
 stay the same. Otherwise the call throws a `TemplateError` naming the elements,
@@ -247,5 +255,5 @@ found again and that accepting a match changes nothing visible.
   the changes that would make content fit, also for missing rows and contradicted conditions.
 - A linked use cannot cross the border of an isolated region. Copy the match instead.
 - Two adjacent text variables are not divided inside a word.
-- Guards accept at most 1024 reads. `contentReads` returns one for each child list and
-  property of the matched rows and the region, so convert large ranges in parts.
+- Guards accept at most 1024 reads. `contentReads` returns one for each text run, two for each
+  element and one for each gap between the matched rows, so convert large ranges in parts.

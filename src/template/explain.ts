@@ -76,6 +76,7 @@ export class Explainer {
     const { keys, known, outside, lesson, scopes, ...evaluation } = evaluated;
     const match: TemplateMatch = {
       definition,
+      source: places.table,
       start: places.before(sequence, from),
       end: places.after(sequence, end),
       rows: places

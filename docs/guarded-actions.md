@@ -22,13 +22,16 @@ be synchronous and deterministic. Commands, rules and reads are bounded. A step 
 a rule throws a `SemanticActionError`, and so does a failed check of `checks`. Codec
 never evaluates code that a document supplies.
 
-| Read                     | Becomes stale when                                                          |
-| ------------------------ | --------------------------------------------------------------------------- |
-| `{ node }`               | the ordered children of the node change                                     |
-| `{ node, property }`     | the property changes                                                        |
-| `{ …, objectPath }`      | that member of the property, or the shape of an object around it, changes   |
-| `{ node, templatePath }` | a template element that uses the path, or one containing or inside it, does |
+| Read                         | Becomes stale when                                                          |
+| ---------------------------- | --------------------------------------------------------------------------- |
+| `{ node }`                   | the ordered children of the node change                                     |
+| `{ node, property }`         | the property changes                                                        |
+| `{ …, objectPath }`          | that member of the property, or the shape of an object around it, changes   |
+| `{ node, properties: true }` | any property of the node changes or is added                                |
+| `{ node, next: true }`       | another node, or none, directly follows the node                            |
+| `{ node, templatePath }`     | a template element that uses the path, or one containing or inside it, does |
 
+A read has at most one of `property`, `templatePath`, `properties` and `next`.
 A read with `objectPath` lets an action commute with edits of sibling members.
 
 ## Submit
@@ -50,4 +53,5 @@ recorded decision. Undo and redo transform the accepted effects and do not run
 the policy again.
 
 Authorities and collaborators have to support the same reads. An older one refuses a
-request with a field it does not know.
+request with a field it does not know. Update authorities before the clients that
+use a new read.

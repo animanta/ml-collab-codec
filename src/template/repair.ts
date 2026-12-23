@@ -6,7 +6,7 @@ import type { TemplateSchema } from "./format.ts";
 import type { MatchPlace, TemplateDefinition, TemplateMatch } from "./match-types.ts";
 import { matchTemplates } from "./match.ts";
 import { assertMeaning } from "./preserve.ts";
-import { settled } from "./recheck.ts";
+import { outdated, settled } from "./recheck.ts";
 import { DEFAULTS, propose } from "./repair-search.ts";
 import type { Proposal } from "./repair-search.ts";
 import type {
@@ -55,6 +55,8 @@ function recheck(
   const parent = row?.parentId ?? undefined;
   if (row === undefined || parent === undefined)
     return reject(rows[0] ?? start.parent, "the content to repair no longer exists");
+  const changed = "the content or the template has changed since this repair was proposed";
+  if (outdated(table, repair)) return reject(row.id, changed);
   const index = table.get(parent)?.children.indexOf(row.id) ?? -1;
   const limits = { maxRepairs: 1000, maxSteps: 1_000_000, tolerance };
   const place = { at: { ...start, parent, index } };
@@ -64,8 +66,7 @@ function recheck(
   });
   const wanted = evidence(repair);
   return (
-    proposals.find((candidate) => evidence(candidate.repair) === wanted) ??
-    reject(row.id, "the content or the template has changed since this repair was proposed")
+    proposals.find((candidate) => evidence(candidate.repair) === wanted) ?? reject(row.id, changed)
   );
 }
 

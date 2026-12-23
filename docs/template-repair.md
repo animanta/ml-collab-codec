@@ -164,8 +164,10 @@ pass that draft as `table` of the definition and match again. Keep the tool's
 - Properties that name or refer to elements are reported and not changed.
 - Where no place shows the stored order of a missing row, the row follows the order of the place
   that names it.
-- A row without the field that decides the order is added at the end. If the value supplied for it
-  belongs elsewhere, the check afterwards reports the order as a conflict.
+- The place of a missing row in a list with `orderBy` depends on a value that the search does not
+  know, so `at` of its step names the end of the list. `repairMatch` puts the row where the supplied
+  value belongs, and equal values follow the stored order. Without a supplied value the row stays at
+  the end. To show the final place, build the repair on a detached builder first.
 - A missing table is added without rows. The next repair adds them.
 - Nested repetitions with nothing fixed between them can be divided in another way once a row is
   added. The check afterwards then returns the conflict and further repairs.

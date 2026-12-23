@@ -24,6 +24,10 @@ export interface RepairStep {
   readonly kind: "wording" | "missing" | "extra" | "value" | "property" | "reference";
   /** The template element that asks for the change. */
   readonly template: string;
+  /**
+   * Where the change is made. For a missing row in a list with `orderBy` this is the end of the
+   * list. The value supplied for the row decides its final place when the repair is written.
+   */
   readonly at: ContentPosition;
   /** Existing content that the step replaces or removes. */
   readonly parts: readonly CapturedPart[];

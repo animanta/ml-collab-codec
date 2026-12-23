@@ -1,9 +1,10 @@
 import type { JsonObject } from "../core/types.ts";
 import { ownerOf } from "./match-groups.ts";
-import type { Group } from "./match-groups.ts";
+import type { Group, Run } from "./match-groups.ts";
 import type { Mark } from "./match-properties.ts";
 import type { MatchTree, Node } from "./match-tree.ts";
 import type { MatchedInput } from "./match-types.ts";
+import type { PatternScope } from "./pattern.ts";
 import type { Known } from "./rules.ts";
 
 /** What a match says about the template itself or one item. */
@@ -42,6 +43,22 @@ export class MatchScopes {
     const { inputs = [], values = {} } = this.finished.get(node) ?? {};
     const { prefix, index } = node;
     return { prefix, index, inputs, values };
+  }
+
+  scope(item: Mark | undefined): PatternScope {
+    return this.group(item).scope;
+  }
+
+  /** The appearance of a repetition that shows an item. */
+  run(item: Mark | undefined): Run | undefined {
+    const group = this.group(item);
+    let around = group.around;
+    while (around !== undefined) {
+      const run = around.runs.find(({ items }) => items.includes(group));
+      if (run !== undefined) return run;
+      around = around.around;
+    }
+    return undefined;
   }
 
   known(item: Mark | undefined): Known {

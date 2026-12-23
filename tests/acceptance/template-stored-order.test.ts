@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
+import { projectTemplate } from "../../src/index.ts";
 import type { Table } from "../../src/index.ts";
 import { plan } from "../support/collections.ts";
 import { apply, propose } from "../support/repairs.ts";
-import { contract, open } from "../support/templates.ts";
-import { accept, input, only, repeat, single, variable } from "../support/variants.ts";
+import { contract, open, shown } from "../support/templates.ts";
+import { accept, binding, input, only, repeat, single, variable } from "../support/variants.ts";
 
 /** Each place has a heading, first in the template and then in ordinary content. */
 function doc(template: readonly string[], ...places: string[][]): Table {
@@ -18,9 +19,19 @@ function doc(template: readonly string[], ...places: string[][]): Table {
 const names = (table: Table): unknown =>
   input(single(table, contract), "services").items.map(({ values }) => values["name"]);
 
+const shownTexts = (table: Table): string[] =>
+  [...shown(projectTemplate(table, contract), contract).matchAll(/<p [^>]*>([^<]*)</gu)].map(
+    ([, text = ""]) => text,
+  );
+
 const paid = only(
   "w",
   { greater: [{ read: "price", type: "integer" }, { value: 0 }] },
+  `<p id="p">${variable("a", "name")} costs ${variable("b", "price", "integer")}</p>`,
+);
+const priced = repeat(
+  "m",
+  "services",
   `<p id="p">${variable("a", "name")} costs ${variable("b", "price", "integer")}</p>`,
 );
 const months = repeat(
@@ -77,9 +88,8 @@ test("T05 Items that one place ranks alike take their stored order from it", () 
 });
 
 test("T06 A row is added to a list whose order differs from the place that names it", () => {
-  const price = `<p id="p">${variable("a", "name")} costs ${variable("b", "price", "integer")}</p>`;
   const table = doc(
-    [repeat("m", "services", price), months],
+    [priced, months],
     ["Audit costs 3", "Design costs 5"],
     ["In 1 comes Design", "In 2 comes Audit", "In 3 comes Review"],
   );
@@ -90,6 +100,107 @@ test("T06 A row is added to a list whose order differs from the place that names
   const { table: after, result } = apply(table, repair, { items: { "1": { price: 8 } } });
   expect(result.matches).toMatchObject([{ fit: "exact" }]);
   expect(names(after)).toEqual(["Audit", "Design", "Review"]);
+});
+
+const NAMES = ["Audit", "Design", "Review", "Survey"];
+
+const ending = ["These are the months", "Every month is final", "Nothing else follows"];
+const endings = ending.map((text, at) => `<p id="z${at}">${text}</p>`).join("");
+
+test("T06 A row goes where the value supplied for it belongs", () => {
+  const prices = NAMES.map((name) => `${name} costs 5`);
+  const place = (name: string): number => NAMES.indexOf(name) + 1;
+  for (const [field, type] of [
+    ["month", "string"],
+    ["size", "integer"],
+  ] as const) {
+    const schedule = repeat(
+      "n",
+      "services",
+      `<p id="q">In ${variable("d", field, type)} comes ${variable("e", "name")}</p>`,
+      { orderBy: field },
+    );
+    // Leave out every one and every two rows, so that new ones come first, between others and last.
+    for (const first of NAMES)
+      for (const second of NAMES.filter((name) => name >= first)) {
+        const lacking = [...new Set([first, second])];
+        const all = NAMES.map((name) => `In ${place(name)} comes ${name}`);
+        const rows = all.filter((_, at) => !lacking.includes(NAMES[at] ?? ""));
+        const table = doc([priced, schedule + endings], prices, [...rows, ...ending]);
+        const [repair] = propose(table, { tolerance: 1 }).repairs;
+        if (repair === undefined) throw new Error("expected a repair");
+        expect(repair.steps).toHaveLength(lacking.length);
+        const items = Object.fromEntries(
+          repair.steps.map(({ id, item = [] }) => {
+            const value = (item[0] ?? 0) + 1;
+            return [id, { [field]: type === "string" ? String(value) : value }];
+          }),
+        );
+        const { table: after, result } = apply(table, repair, { items });
+        expect(result.matches).toMatchObject([{ fit: "exact" }]);
+        expect(shownTexts(after).slice(-7)).toEqual([...all, ...ending]);
+        accept(after, contract, single(after, contract));
+      }
+  }
+});
+
+test("T06 A new row keeps its place next to other repairs, equal values and a missing ending", () => {
+  const visits = repeat(
+    "n",
+    "services",
+    `<p id="q">In month ${variable("d", "month")} the visit is planned for ${variable("e", "name")}</p>`,
+    { orderBy: "month" },
+  );
+  const row = (name: string): string => `In month 2 the visit is planned for ${name}`;
+  const table = doc(
+    [priced, visits + endings],
+    ["Audit costs 5", "Design costs 5", "Review costs 5"],
+    [row("Audit"), row("Review").replace("planned", "set"), ...ending.slice(1)],
+  );
+  const [repair] = propose(table).repairs;
+  if (repair === undefined) throw new Error("expected a repair");
+  expect(repair.steps.map(({ kind }) => kind)).toEqual(["wording", "missing", "missing"]);
+  const { table: after, result } = apply(table, repair, { items: { "2": { month: "2" } } });
+  expect(result.matches).toMatchObject([{ fit: "exact" }]);
+  expect(shownTexts(after).slice(-6)).toEqual([
+    ...["Audit", "Design", "Review"].map(row),
+    ...ending,
+  ]);
+});
+
+test("T06 New rows of properties follow exact decimals in descending order", () => {
+  const row = (id: string, name: string, cost: string): string =>
+    `<price id="${id}" label="${name}" amount="1" cost="${cost}" />`;
+  const pattern = (repeatId: string, order?: { orderBy: string; descending: boolean }): string =>
+    order === undefined
+      ? repeat(repeatId, "services", `<delivery id="d">${variable("v", "name")}</delivery>`)
+      : repeat(
+          repeatId,
+          "services",
+          `<price id="p" amount="1" />${binding("b", "p", "label", "name")}${binding("c", "p", "cost", "cost")}`,
+          order,
+        );
+  const table = open(
+    `<plan id="doc"><templateRegion id="r"><schedule id="s">${pattern("m")}</schedule><prices id="t">${pattern("n", { orderBy: "cost", descending: true })}</prices></templateRegion><schedule id="s2">${["A", "B", "C"].map((name) => `<delivery id="y${name}">${name}</delivery>`).join("")}</schedule><prices id="t2">${row("x0", "A", "10.5")}${row("x1", "C", "9")}</prices></plan>`,
+    plan,
+  );
+  const [repair] = propose(table, {}, plan).repairs;
+  const costs = (cost?: string): unknown[] => {
+    if (repair === undefined) throw new Error("expected a repair");
+    const items = cost === undefined ? {} : { "1": { cost } };
+    const { table: after, result } = apply(table, repair, { items }, plan);
+    const [match] = result.matches;
+    return [
+      match?.fit,
+      match?.missing,
+      after.get("t2")?.children.map((id) => after.get(id)?.props["label"]),
+    ];
+  };
+  expect(costs("10")).toEqual(["exact", [], ["A", "B", "C"]]);
+  expect(costs("100.25")).toEqual(["exact", [], ["B", "A", "C"]]);
+  expect(costs("8.99")).toEqual(["exact", [], ["A", "C", "B"]]);
+  // The host lets a price stand without its cost. Such a row comes last and stays incomplete.
+  expect(costs()).toEqual(["exact", ["services.cost"], ["A", "C", "B"]]);
 });
 
 test("T05 A thousand rows in two places are paired within the default limit", () => {

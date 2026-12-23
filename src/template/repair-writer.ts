@@ -6,13 +6,14 @@ import { ROOT_ID, TEXT_TAG } from "../core/table.ts";
 import type { Table } from "../core/table.ts";
 import type { JsonObject, JsonValue } from "../core/types.ts";
 import { scalarText } from "./answers.ts";
-import type { Edit } from "./edits.ts";
 import { keyNames } from "./match-keys.ts";
 import { TAGS, reject } from "./format.ts";
 import type { ContentPosition, SourceVariable } from "./match-types.ts";
 import { readRoles } from "./match-properties.ts";
 import type { Proposal } from "./repair-search.ts";
 import { alone, visibleUnits } from "./insertion.ts";
+import { RowOrder } from "./row-order.ts";
+import type { Step } from "./row-order.ts";
 import { decide } from "./rules.ts";
 import type { Known } from "./rules.ts";
 import { pieceAt } from "./text-edges.ts";
@@ -22,12 +23,6 @@ import type { Element, Hole, Sequence } from "./units.ts";
 interface Supplied {
   readonly values: JsonObject;
   readonly items: Readonly<Record<string, JsonObject>>;
-}
-
-/** The step being written. Its item decides which values and keys apply. */
-interface Step {
-  readonly id: string;
-  readonly edit: Edit;
 }
 
 type Input = Pick<Hole, "site" | "path" | "instance">;
@@ -65,8 +60,11 @@ export class RepairWriter {
       const content = insert?.content ?? (element && alone(sequence, element));
       if (content !== undefined) this.defineKeys(step, content, accepted.has(step.id));
     }
+    const { scopes } = this.proposal;
+    const order = new RowOrder(scopes, this.host.definitions, this.supplied.items);
     // Later content first, so that every earlier position stays valid.
-    for (const step of steps.reverse()) if (accepted.has(step.id)) this.apply(step);
+    for (const step of order.arrange(steps.filter(({ id }) => accepted.has(id))).reverse())
+      this.apply(step);
     this.bind();
   }
 

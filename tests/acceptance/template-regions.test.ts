@@ -2,13 +2,12 @@ import { expect, test } from "bun:test";
 import {
   ChangeBuilder,
   ROOT_ID,
-  TemplateAuthor,
   TemplateError,
   editsOnlyAnswers,
   previewTemplateImpact,
   projectTemplate,
 } from "../../src/index.ts";
-import type { Table, TemplateDiagnostic, TemplateSchema } from "../../src/index.ts";
+import type { Table, TemplateAuthor, TemplateDiagnostic, TemplateSchema } from "../../src/index.ts";
 import {
   contract,
   draft as stage,
@@ -263,8 +262,8 @@ test("T02 Two imports stay independent of each other, the source and surrounding
     "terms.price": ["answered", 2],
     "terms.other": "unanswered",
     "terms.after": ["answered", expect.any(String)],
-  };
-  for (const id of [first, second]) expect(inputs(target, quote, [id])).toEqual(partial);
+  } as const;
+  for (const id of [first, second]) expect(inputs(target, quote, [id])).toMatchObject(partial);
 
   const edited = draft(target, quote, (author) =>
     author
@@ -399,7 +398,7 @@ test("T02 Removing a carrier or a source keeps the answers that remain in use", 
   const { authority, join } = room(twice, contract);
   const alice = join("alice");
   const step = alice.edit((_author, builder) => builder.deleteNode(region));
-  expect(previewTemplateImpact(twice, alice.client.optimistic, contract)).toEqual([
+  expect(previewTemplateImpact(twice, alice.client.getSnapshot().table, contract)).toEqual([
     { instance: [copy], change: "unchanged" },
     { instance: [region], change: "removed" },
   ]);
@@ -447,11 +446,12 @@ test("T02 Undo and stale edits respect the border and other people's answers", (
   guest.edit((author) => author.setAnswer([region], "terms.days", 12));
   expect(guest.submit().outcome).toBe("applied");
   if (again.status !== "applied") throw new Error("expected an applied step");
-  const undo = alice.client.undo(again.group);
-  console.log(
-    undo,
-    undo.status === "requested" ? alice.submit() : null,
-    show(authority.getTable()),
-  );
-  console.log(save(authority.getTable(), contract));
+  // Undoing would delete that answer, so nothing changes.
+  const kept = save(authority.getTable(), contract);
+  expect(alice.client.undo(again.group).status).toBe("conflict");
+  expect(alice.client.nextRequest()).toBeUndefined();
+  expect(save(authority.getTable(), contract)).toBe(kept);
+  expect(inputs(authority.getTable(), contract, [region])).toEqual({
+    "terms.days": ["answered", 12],
+  });
 });

@@ -18,6 +18,7 @@ import {
 } from "../../src/index.ts";
 import type {
   Authorizer,
+  OwnerReads,
   Result,
   Table,
   TemplateProjection,
@@ -149,8 +150,13 @@ export function run(table: Table, parent: string, index = 0): string {
   return id;
 }
 
-export function inputs(table: Table, schema: TemplateSchema, instance: readonly string[] = []) {
-  const scope = projectTemplate(table, schema).scopes.find(
+export function inputs(
+  table: Table,
+  schema: TemplateSchema,
+  instance: readonly string[] = [],
+  owners?: OwnerReads,
+) {
+  const scope = projectTemplate(table, schema, owners).scopes.find(
     (candidate) => candidate.instance.join("/") === instance.join("/"),
   );
   if (scope === undefined) throw new Error("unknown instance");

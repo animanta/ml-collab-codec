@@ -7,6 +7,8 @@ import { checkCarriers, effectiveValues, readAnswer } from "./answers.ts";
 import { reject, within } from "./format.ts";
 import { contractAt, inferInterface } from "./interface.ts";
 import type { Interface } from "./interface.ts";
+import { connectedOwners, supplyOwners, withoutUnavailable } from "./owners.ts";
+import type { OwnerReads, TemplateOwner } from "./owners.ts";
 import type { ScopeReader } from "./scope.ts";
 import { pathOf, prop } from "./scope.ts";
 
@@ -16,11 +18,14 @@ export interface TemplateInput {
   readonly contract: JsonObject | undefined;
   /** Variables and bindings that use the path. Sites inside a linked use carry its ID. */
   readonly sites: readonly string[];
-  readonly state: "answered" | "default" | "fixed" | "unanswered";
+  /** `unavailable`: another document owns the value and it could not be used. See `owners`. */
+  readonly state: "answered" | "default" | "fixed" | "unanswered" | "unavailable";
   /** The current JSON value. Document content appears only in the projection. */
   readonly value?: JsonValue;
   /** Path in the enclosing scope that supplies this input. */
   readonly connectedTo?: string;
+  /** Other documents that own this input, a member of it or an object that contains it. */
+  readonly owners?: readonly TemplateOwner[];
   /** Required members still absent from a partly supplied object. */
   readonly missing?: readonly string[];
   /** Every use is a property that the host lets a document omit. */
@@ -44,6 +49,7 @@ export interface Resolved {
   readonly supplied: ReadonlyMap<string, { readonly value: JsonValue; readonly at: string }>;
   /** The enclosing scope that connections of a linked use read. */
   readonly outer: Resolved | undefined;
+  owners: readonly TemplateOwner[];
 }
 
 /** Infers interfaces and combines answers, connections, defaults and constants. */
@@ -51,12 +57,13 @@ export class Resolver {
   constructor(
     readonly reader: ScopeReader,
     private readonly host: SchemaProfile,
+    private readonly reads: OwnerReads,
     private readonly models = new Map<string, Interface>(),
   ) {}
 
   /** The same interfaces over a later table whose uses and contracts did not change. */
   over(reader: ScopeReader): Resolver {
-    return new Resolver(reader, this.host, this.models);
+    return new Resolver(reader, this.host, this.reads, this.models);
   }
 
   model(id: string): Interface {
@@ -69,9 +76,9 @@ export class Resolver {
 
   resolve(id: string, instance: readonly string[], outer?: Resolved): Resolved {
     const { bindings } = this.reader.scope(id);
-    const { answers, connections } = this.reader.carriers(id);
+    const { answers, connections, owners } = this.reader.carriers(id);
     const model = this.model(id);
-    checkCarriers(this.reader.table, [...answers, ...connections]);
+    checkCarriers(this.reader.table, [...answers, ...connections, ...owners]);
     const supplied = new Map<string, { value: JsonValue; at: string }>();
     const slots = new Map<string, Slot>();
     const unused: string[] = [];
@@ -92,6 +99,7 @@ export class Resolver {
       inputs: new Map(),
       supplied,
       outer,
+      owners: [],
     };
     for (const row of answers) {
       const path = pathOf(row);
@@ -117,7 +125,17 @@ export class Resolver {
       for (const [slot, shared] of outer?.slots ?? [])
         if (within(slot, to)) slots.set(path + slot.slice(to.length), shared);
     }
-    self.values = effectiveValues(model, supplied);
+    for (const row of owners) if (!used(pathOf(row))) unused.push(row.id);
+    self.owners = [
+      ...links.flatMap(({ path, to }) => connectedOwners(outer?.owners ?? [], path, to)),
+      ...supplyOwners(
+        model,
+        owners.filter((row) => used(pathOf(row))),
+        supplied,
+        this.reads,
+      ),
+    ];
+    self.values = withoutUnavailable(effectiveValues(model, supplied), self.owners);
     self.inputs = new Map(
       [...model.paths.keys()].map((path) => {
         const link = links.find((candidate) => within(path, candidate.path));
@@ -133,7 +151,7 @@ export class Resolver {
   private input(
     model: Interface,
     path: string,
-    { values, slots }: Pick<Resolved, "values" | "slots">,
+    { values, slots, owners }: Pick<Resolved, "values" | "slots" | "owners">,
     given: boolean,
     shared: TemplateInput["state"] | undefined,
     connectedTo: string | undefined,
@@ -147,6 +165,8 @@ export class Resolver {
         readPath(values, member.slice(0, member.lastIndexOf("."))) !== undefined,
     );
     const present = model.content.has(path) ? slots.has(path) : value !== undefined;
+    const sources = owners.filter((owner) => within(path, owner.path) || within(owner.path, path));
+    const unavailable = sources.some(({ status }) => status !== "read");
     const own =
       contract?.["const"] !== undefined
         ? "fixed"
@@ -157,9 +177,14 @@ export class Resolver {
       path,
       contract,
       sites: [...new Set(uses.map(({ at }) => at))],
-      state: present && missing.length === 0 ? (shared ?? own) : "unanswered",
+      state: unavailable
+        ? "unavailable"
+        : present && missing.length === 0
+          ? (shared ?? own)
+          : "unanswered",
       ...(value === undefined ? {} : { value }),
       ...(connectedTo === undefined ? {} : { connectedTo }),
+      ...(sources.length === 0 ? {} : { owners: sources }),
       ...(missing.length === 0 ? {} : { missing }),
       optional: uses.every(({ optional }) => optional),
     };

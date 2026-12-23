@@ -8,6 +8,7 @@ import { scalarText } from "./answers.ts";
 import { joinText, rekey, withoutVariables } from "./content.ts";
 import { TAGS, TemplateError, reject } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
+import type { OwnerReads } from "./owners.ts";
 import { Resolver } from "./resolve.ts";
 import type { Resolved, Slot, TemplateInput } from "./resolve.ts";
 import { keyCrossings } from "./isolation.ts";
@@ -60,10 +61,11 @@ export class Projector {
   constructor(
     private readonly table: Table,
     private readonly host: SchemaProfile,
+    reads: OwnerReads,
     /** A region whose references are examined as if it were already isolated. */
     private readonly candidate?: string,
   ) {
-    this.resolver = new Resolver(new ScopeReader(table, host), host);
+    this.resolver = new Resolver(new ScopeReader(table, host), host, reads);
   }
 
   document(): ComponentNode {
@@ -117,6 +119,7 @@ export class Projector {
         return [textOf(row)];
       case TAGS.answer:
       case TAGS.binding:
+      case TAGS.owner:
         return [];
       case TAGS.region:
         return this.region(row, scope, prefix);
@@ -144,7 +147,7 @@ export class Projector {
   private variable(row: TableNode, scope: Resolved, prefix: string): ContentItem[] {
     const path = pathOf(row);
     const input = scope.inputs.get(path);
-    if (input === undefined || input.state === "unanswered")
+    if (input === undefined || !available(input))
       return [{ id: prefix + row.id, tag: TAGS.variable, props: { path } }];
     const slot = scope.slots.get(path);
     if (slot === undefined) {
@@ -176,7 +179,7 @@ export class Projector {
     for (const binding of bindings) {
       const input = scope.inputs.get(pathOf(binding));
       const name = prop(binding, "property");
-      if (input?.value !== undefined && input.state !== "unanswered") props[name] = input.value;
+      if (input?.value !== undefined && available(input)) props[name] = input.value;
       else if (id !== undefined)
         this.absent.set(id, (this.absent.get(id) ?? new Set<string>()).add(name));
     }
@@ -201,20 +204,29 @@ function refuseCrossings(crossings: readonly Crossing[]): void {
     );
 }
 
+function available({ state }: TemplateInput): boolean {
+  return state !== "unanswered" && state !== "unavailable";
+}
+
 /**
  * Infer every scope's inputs and project the document from one snapshot. Nothing is written.
  * Supplied content always has to satisfy the host schema. A missing answer only makes the
- * result incomplete.
+ * result incomplete, and so does an answer of another document that `owners` does not supply.
  */
-export function projectTemplate(table: Table, schema: TemplateSchema): TemplateProjection {
-  return evaluateTemplate(table, schema).projection;
+export function projectTemplate(
+  table: Table,
+  schema: TemplateSchema,
+  owners?: OwnerReads,
+): TemplateProjection {
+  return evaluateTemplate(table, schema, owners).projection;
 }
 
 export function evaluateTemplate(
   table: Table,
   schema: TemplateSchema,
+  owners: OwnerReads = new Map(),
 ): { readonly projection: TemplateProjection; readonly resolver: Resolver } {
-  const projector = new Projector(table, schema.host);
+  const projector = new Projector(table, schema.host, owners);
   refuseCrossings(projector.resolver.reader.crossings);
   const root = projector.document();
   refuseCrossings(projector.keyCrossings(root));
@@ -224,7 +236,9 @@ export function evaluateTemplate(
   const projection = {
     root,
     complete: projector.scopes.every(({ inputs }) =>
-      inputs.every(({ state, optional }) => state !== "unanswered" || optional),
+      inputs.every(
+        ({ state, optional }) => state !== "unavailable" && (state !== "unanswered" || optional),
+      ),
     ),
     scopes: projector.scopes,
     detached: projector.resolver.reader.detachedBindings().map(({ id }) => id),

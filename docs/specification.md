@@ -1093,6 +1093,23 @@ reports it as a local check, which decoding performs. Every other
 requirement of the host schema stands, and a projection must satisfy the
 unchanged host schema. Missing answers make a projection incomplete, not invalid.
 
+### Isolated regions
+
+[Isolated regions](template-regions.md) own their answers. No binding, linked
+use, host reference or shared owner may cross their border, and admission
+refuses an edit that makes one cross. Isolating reports every crossing and
+copies a shared answer only for the paths its author names. A copy receives
+fresh IDs and domain keys, keeps partial answers and needs no other document.
+
+### Shared owners
+
+[Shared values](shared-values.md) defines the pinned reference and the link to an
+answer owned by another document. The value resolves at the stored revision and
+moves only when an author selects another. An unreadable value is unavailable,
+which differs from unanswered, and the referring document never stores it. The
+host authorizes each lookup and recovers the revision. Admission of one document
+never reads another.
+
 ### Persistent semantics and guarded edits
 
 The host registers native semantic elements and candidate validation. Persist

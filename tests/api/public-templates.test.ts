@@ -25,7 +25,11 @@ import {
   TemplateAuthor,
   TemplateError,
   defineTemplateSchema,
+  OwnerAuthor,
   previewTemplateImpact,
+  readOwner,
+  resolveOwners,
+  tableAtRevision,
   projectTemplate,
   validateTable,
 } from "../../src/index.ts";
@@ -41,6 +45,7 @@ import type {
   CompositionPath,
   CompositionResult,
   GuardedAction,
+  IsolationChoice,
   ProjectedBinding,
   SemanticPlan,
   TemplateDiagnostic,
@@ -50,6 +55,11 @@ import type {
   TemplateSchema,
   TemplateScope,
   TextRange,
+  OwnerLookup,
+  OwnerRead,
+  OwnerReads,
+  PinnedReference,
+  TemplateOwner,
   VariableUse,
 } from "../../src/index.ts";
 
@@ -153,6 +163,12 @@ test("Public template types describe inputs, linked uses and diagnostics", () =>
   expect(input).toMatchObject({ path: "name", state: "answered", value: "Ada" });
   const impact: readonly TemplateImpact[] = previewTemplateImpact(marked, marked, schema);
   expect(impact.map(({ change }) => change)).toEqual(["unchanged"]);
+  const choice: IsolationChoice = { localize: ["name"] };
+  const sealed = new ChangeBuilder(marked, { replica: "r", seq: 2 });
+  const region = [...marked.values()].find(({ tag }) => tag === "templateRegion")?.id ?? "";
+  new TemplateAuthor(sealed, schema, createAllocator("s")).isolateRegion(region, choice);
+  const owners = projectTemplate(sealed.current(), schema).scopes.map(({ instance }) => instance);
+  expect(owners).toContainEqual([region]);
   expect(() =>
     defineTemplateSchema({
       ...host,
@@ -168,6 +184,44 @@ test("Public template types describe inputs, linked uses and diagnostics", () =>
     const [diagnostic]: readonly TemplateDiagnostic[] = error.diagnostics;
     expect(diagnostic?.at).toBe(variable);
   }
+});
+
+test("Public sharing types carry an exact reference and its status", async () => {
+  const schema = defineTemplateSchema({
+    id: "note",
+    version: "1",
+    rootTag: "note",
+    components: {
+      note: { identity: "stable", props: { type: "object" }, content: { mode: "mixed" } },
+    },
+  });
+  const parsed = parseDocument(
+    '<note id="n"><templateVariable id="v" path="name" /></note>',
+    schema.stored,
+  );
+  if (!parsed.ok) throw new Error(JSON.stringify(parsed.diagnostics));
+  const table = toTable(parsed.value, createAllocator());
+  const authority = Authority.create("people", "epoch", table, { schema: schema.stored });
+  const reference: PinnedReference = {
+    document: "people",
+    epoch: "epoch",
+    revision: 0,
+    field: "name",
+  };
+  const lookup: OwnerLookup = (wanted) => {
+    const source = tableAtRevision(authority, wanted);
+    const read: OwnerRead =
+      source === undefined ? { status: "missing" } : readOwner(source, schema, wanted);
+    return Promise.resolve(read);
+  };
+  const reads: OwnerReads = await resolveOwners(table, lookup, [reference]);
+  const builder = new ChangeBuilder(table, { replica: "r", seq: 1 });
+  const author = new OwnerAuthor(builder, schema, createAllocator("o"), reads);
+  const link = author.link([], "name", reference);
+  const input = projectTemplate(builder.current(), schema, reads).scopes[0]?.inputs[0];
+  const owner: TemplateOwner | undefined = input?.owners?.[0];
+  expect(owner).toEqual({ path: "name", link, reference, status: "read", instance: [] });
+  expect(input?.state).toBe("unanswered");
 });
 
 test("A component can supply another node's required property without template tags", () => {

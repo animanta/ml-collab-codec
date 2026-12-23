@@ -11,6 +11,7 @@ import { TAGS, TemplateError, reject, within } from "./format.ts";
 import type { TemplateDiagnostic, TemplateSchema } from "./format.ts";
 import { contractAt, inferInterface } from "./interface.ts";
 import type { Interface } from "./interface.ts";
+import type { OwnerReads } from "./owners.ts";
 import { Projector } from "./project.ts";
 import type { Resolved } from "./resolve.ts";
 import { ScopeReader, isIsolated, ownerOf, pathOf, prop } from "./scope.ts";
@@ -20,6 +21,7 @@ interface Isolation {
   readonly localize: readonly string[];
   /** Only the region's own dependencies matter, because the source stays as it is. */
   readonly copying: boolean;
+  readonly owners: OwnerReads | undefined;
 }
 
 const overlap = (a: string, b: string): boolean => within(a, b) || within(b, a);
@@ -36,13 +38,13 @@ export function isolateRegion(
   schema: TemplateSchema,
   newId: () => string,
   region: string,
-  { localize, copying }: Isolation,
+  { localize, copying, owners = new Map() }: Isolation,
 ): void {
   const before = builder.current();
   const row = before.get(region);
   if (row?.tag !== TAGS.region) reject(region, "this element is not a region");
   if (isIsolated(row)) return;
-  const projector = new Projector(before, schema.host, region);
+  const projector = new Projector(before, schema.host, owners, region);
   const keys = projector.keyCrossings(projector.document());
   const home = ownerOf((id) => before.get(id), region);
   const scope = projector.resolved.get(home) ?? reject(region, "this region is never shown");
@@ -56,7 +58,7 @@ export function isolateRegion(
     scope,
     inner: reader.contributions(region),
     outer: reader.contributions(home),
-    connections: reader.carriers(home).connections,
+    links: [...reader.carriers(home).connections, ...reader.carriers(home).owners],
     repeats: copying ? [] : repeats(before, region),
   };
   const unknown = localize.find((path) => !split.inner.some((use) => overlap(use.path, path)));
@@ -90,7 +92,8 @@ interface Split {
   readonly scope: Resolved;
   readonly inner: readonly Contribution[];
   readonly outer: readonly Contribution[];
-  readonly connections: readonly TableNode[];
+  /** Connections and shared owners. Neither can cross the border. */
+  readonly links: readonly TableNode[];
   /** Linked uses that supply the region's inputs from their own answers. */
   readonly repeats: readonly string[];
 }
@@ -126,7 +129,7 @@ function sharedPath(split: Split, path: string): TemplateDiagnostic[] {
     uses.filter((use) => overlap(use.path, path)).map(({ at }) => at);
   const outside = [
     ...near(split.outer),
-    ...split.connections.filter((row) => overlap(pathOf(row), path)).map(({ id }) => id),
+    ...split.links.filter((row) => overlap(pathOf(row), path)).map(({ id }) => id),
     ...split.repeats,
   ];
   if (outside.length === 0) return [];
@@ -141,7 +144,7 @@ function distribute(
   newId: () => string,
   split: Split,
 ): void {
-  const { region, home, scope, inner, outer, connections } = split;
+  const { region, home, scope, inner, outer, links } = split;
   const table = builder.current();
   const paths = outermost(inner);
   const bound = new Set(
@@ -180,9 +183,11 @@ function distribute(
       if (value !== undefined) add(path, carrierOf(value));
     }
   }
-  for (const row of connections) {
+  for (const row of links) {
     const at = pathOf(row);
     for (const path of paths.filter((candidate) => overlap(candidate, at))) {
+      if (scope.inputs.get(path)?.state === "unavailable")
+        reject(row.id, `${path}: the shared value is not available to copy`, path);
       const source = within(at, path) ? at : path;
       const slot = scope.slots.get(source);
       const linked = scope.supplied.get(at)?.value;
@@ -255,7 +260,7 @@ function keepContracts(
     });
     if (site === undefined)
       reject(
-        uses.map(({ at }) => at),
+        [...new Set(uses.map(({ at }) => at))],
         `${path}: only linked uses carry this input here, so its contract would be lost. Mark a variable first`,
         path,
       );

@@ -17,6 +17,8 @@ export interface Contribution {
   readonly at: string;
   /** The host schema may omit this property, so an answer is not needed. */
   readonly optional: boolean;
+  /** Records the type of a value owned by another document. It is not a use of the path. */
+  readonly link?: true;
 }
 
 interface ScopeRows {
@@ -144,11 +146,16 @@ export class ScopeReader {
           "an answer belongs to the document root, a linked use or an isolated region",
           pathOf(row),
         );
+      if (row.tag === TAGS.owner && row.parentId !== ROOT_ID && parent !== TAGS.use)
+        reject(row.id, "an owner belongs to the document root or a linked use");
       if (row.tag === TAGS.binding && row.parentId !== ROOT_ID && parent !== TAGS.region)
         reject(row.id, "a binding belongs to the document root or a region");
       if (row.tag === TAGS.use) this.regionOf(row);
     }
     this.crossings = rows.flatMap((row) => {
+      const from = isolation(table, row);
+      if (row.tag === TAGS.owner && from.length > 0)
+        return [{ at: [row.id], from, message: "this shared value crosses an isolated region" }];
       const target =
         row.tag === TAGS.use
           ? this.regionOf(row)
@@ -156,7 +163,6 @@ export class ScopeReader {
             ? this.element(prop(row, "element"))
             : undefined;
       if (target === undefined) return [];
-      const from = isolation(table, row);
       return from[0] === isolation(table, target)[0]
         ? []
         : [
@@ -196,7 +202,7 @@ export class ScopeReader {
     const owner = this.table.get(id);
     if (owner === undefined) reject(id, "unknown scope");
     if (id === ROOT_ID) visit(owner);
-    else if (owner.tag !== TAGS.use) own.forEach(visit);
+    else if (owner.tag !== TAGS.use) children(this.table, id).forEach(visit);
     else {
       // A linked use shows the region's content with its own answers, never the region's.
       const shared = children(this.table, this.regionOf(owner).id);
@@ -220,6 +226,7 @@ export class ScopeReader {
     return {
       answers: own.filter(({ tag }) => tag === TAGS.answer),
       connections: own.filter(({ tag }) => tag === TAGS.connection),
+      owners: own.filter(({ tag }) => tag === TAGS.owner),
     };
   }
 
@@ -272,6 +279,12 @@ export class ScopeReader {
       const inner = this.contributions(use.id, [...active, id]);
       for (const connection of this.carriers(use.id).connections)
         out.push(...inner.flatMap((item) => reroot(item, connection, use.id)));
+    }
+    const used = out.map(({ path }) => path);
+    for (const row of this.carriers(id).owners) {
+      const path = pathOf(row);
+      if (used.some((use) => within(use, path) || within(path, use)))
+        out.push(...this.own(row, {}, true).map((item) => ({ ...item, link: true as const })));
     }
     this.contributed.set(id, out);
     return out;

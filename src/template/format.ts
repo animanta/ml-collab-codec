@@ -17,6 +17,7 @@ export const TAGS = {
   region: "templateRegion",
   use: "templateUse",
   connection: "templateConnection",
+  owner: "templateOwner",
 } as const;
 
 const tags = new Set<string>(Object.values(TAGS));
@@ -33,6 +34,15 @@ const facts = {
     enum: ["string", "integer", "number", "boolean", "array", "object", "content"],
   },
   contract: { type: "object", additionalProperties: true },
+} as const satisfies Record<string, JsonSchema>;
+
+/** Attributes of a pinned reference, shared by every element that refers to another document. */
+const reference = {
+  document: text,
+  epoch: text,
+  revision: { type: "integer", minimum: 0 },
+  node: text,
+  field: text,
 } as const satisfies Record<string, JsonSchema>;
 
 function element(
@@ -72,9 +82,17 @@ const components: Record<string, ComponentDefinition> = {
   [TAGS.region]: element({ name: text, isolated: { type: "boolean" } }, [], { mode: "mixed" }),
   [TAGS.use]: element({ region: text }, ["region"], {
     mode: "element",
-    allowedTags: [TAGS.answer, TAGS.connection],
+    allowedTags: [TAGS.answer, TAGS.connection, TAGS.owner],
   }),
   [TAGS.connection]: element({ path: text, to: text }, ["path", "to"]),
+  // `path` is the input here. The rest is the pinned reference to the owner's `field`.
+  [TAGS.owner]: element({ path: text, type: facts.type, ...reference }, [
+    "path",
+    "document",
+    "epoch",
+    "revision",
+    "field",
+  ]),
 };
 
 export interface TemplateSchema {
@@ -99,7 +117,7 @@ export function defineTemplateSchema(definition: DocumentSchemaDefinition): Temp
     const tags = [
       ...allowedTags,
       ...added,
-      ...(tag === definition.rootTag ? [TAGS.answer, TAGS.binding] : []),
+      ...(tag === definition.rootTag ? [TAGS.answer, TAGS.binding, TAGS.owner] : []),
     ];
     return [tag, { ...component, content: { mode, allowedTags: tags } }] as const;
   });

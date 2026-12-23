@@ -10,6 +10,7 @@ import { isJsonObject } from "../core/types.ts";
 import { answerText, assign, sameValue, scalarText } from "./answers.ts";
 import { TAGS, reject, within } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
+import type { OwnerReads } from "./owners.ts";
 import { projectTemplate } from "./project.ts";
 import type { TemplateInput } from "./resolve.ts";
 import { isolateRegion } from "./isolate.ts";
@@ -45,6 +46,8 @@ export class TemplateAuthor {
     private readonly schema: TemplateSchema,
     /** Fresh persistent IDs for the elements this author adds. */
     private readonly newId: () => string,
+    /** Lets a further use of a shared value be compared with it. See `resolveOwners`. */
+    private readonly owners?: OwnerReads,
   ) {}
 
   /** Turn selected text into a variable. The text becomes the current answer. */
@@ -178,7 +181,11 @@ export class TemplateAuthor {
    * reported. List a shared path in `localize` to copy its current answer into the region.
    */
   isolateRegion(region: string, { localize = [] }: IsolationChoice = {}): this {
-    isolateRegion(this.builder, this.schema, this.newId, region, { localize, copying: false });
+    isolateRegion(this.builder, this.schema, this.newId, region, {
+      localize,
+      copying: false,
+      owners: this.owners,
+    });
     this.check();
     return this;
   }
@@ -194,7 +201,7 @@ export class TemplateAuthor {
     index: number,
     { localize = [] }: IsolationChoice = {},
   ): string {
-    const spec = copyRegion(source, this.schema, this.newId, region, localize);
+    const spec = copyRegion(source, this.schema, this.newId, region, localize, this.owners);
     const id = this.builder.insertNode(parent, index, spec);
     this.check();
     return id;
@@ -213,7 +220,7 @@ export class TemplateAuthor {
   }
 
   private check(): void {
-    projectTemplate(this.builder.current(), this.schema);
+    projectTemplate(this.builder.current(), this.schema, this.owners);
   }
 
   private row(id: string): TableNode {
@@ -264,7 +271,7 @@ export class TemplateAuthor {
     const target = row.tag === TAGS.binding ? prop(row, "element") : site;
     const owner = ownerOf((id) => this.row(id), this.builder.read(target) ? target : ROOT_ID);
     const scope = owner === ROOT_ID ? undefined : owner;
-    const { scopes } = projectTemplate(this.builder.current(), this.schema);
+    const { scopes } = projectTemplate(this.builder.current(), this.schema, this.owners);
     const found = scopes.find(({ instance }) => instance.at(-1) === scope);
     const input = found?.inputs.find((candidate) => candidate.path === path);
     if (input === undefined) reject(site, `${path}: the selection has no input`, path);
@@ -285,6 +292,11 @@ export class TemplateAuthor {
   }
 
   private write(scope: string, path: string, value: JsonValue | undefined): void {
+    const owner = this.carriers(scope, TAGS.owner).find(
+      (row) => within(path, pathOf(row)) || within(pathOf(row), path),
+    );
+    if (owner !== undefined)
+      reject(owner.id, `${path}: another document owns this answer. Edit it there`, path);
     const answers = this.carriers(scope, TAGS.answer);
     const whole = answers.find((row) => within(path, pathOf(row)));
     if (whole !== undefined && pathOf(whole) !== path) {

@@ -17,6 +17,7 @@ import { contractAt } from "./interface.ts";
 import { evaluateTemplate } from "./project.ts";
 import type { Resolver } from "./resolve.ts";
 import { pathOf } from "./scope.ts";
+import { isIsolated } from "./isolation.ts";
 
 const TEMPLATE_RENAME_POLICY = "template.rename/1";
 
@@ -79,9 +80,7 @@ class Renamer {
     for (const row of conditional)
       if (this.condition(row, (read) => read.from === undefined)) this.renamed.add(row.id);
     // The document owns these reads. A linked use may have its own input with the same path.
-    if (id === ROOT_ID)
-      for (const row of this.table.values())
-        if (row.tag === TAGS.region) this.condition(row, (read) => read.from !== undefined);
+    for (const row of reader.addressing(id)) this.condition(row, (read) => read.from !== undefined);
     for (const row of answers) this.answer(row);
     for (const row of connections) this.connection(row, "path");
     for (const row of owners) {
@@ -94,13 +93,15 @@ class Renamer {
       for (const row of reader.carriers(use.id).connections) this.connection(row, "to");
   }
 
-  /** Every scope that shares a renamed element, starting with the document. */
-  run(): void {
-    this.scope(ROOT_ID);
+  /** Every scope that shares a renamed element, starting with the owner of the path. */
+  run(owner: string): void {
+    this.scope(owner);
     if (this.renamed.size === 0 && this.conditions.size === 0)
       reject(this.from, "no variable, binding, condition or connection uses this path");
     const { reader } = this.resolver;
     const uses = [...this.table.values()].filter(({ tag }) => tag === TAGS.use);
+    // Linked uses of an isolated region have exactly its inputs.
+    for (const use of uses) if (use.props["region"] === owner) this.scope(use.id);
     for (let found = true; found;) {
       const next = uses.find((use) => {
         if (this.visited.has(use.id)) return false;
@@ -209,6 +210,8 @@ export function planTemplateRename(
   from: string,
   newName: string,
   checks: ActionChecks = {},
+  /** An isolated region whose own path is renamed, instead of a path of the document. */
+  region: string = ROOT_ID,
 ): SemanticPlan {
   try {
     if (segments(newName).length !== 1) reject(newName, "expected one path segment", newName);
@@ -218,8 +221,10 @@ export function planTemplateRename(
     if (error instanceof TemplateError) throw error;
     reject(from, contractProblem(error), from);
   }
+  if (region !== ROOT_ID && !isIsolated(table.get(region)))
+    reject(region, "only an isolated region has paths of its own", from);
   const renamer = new Renamer(table, evaluateTemplate(table, schema).resolver, from, newName);
-  renamer.run();
+  renamer.run(region);
   const to = [...segments(from).slice(0, -1), newName].join(".");
   const reads: ActionRead[] = [
     { node: ROOT_ID, templatePath: from },

@@ -38,6 +38,9 @@ A read is a use like a variable or a binding. It makes the path an input, and it
 can add a `type` or a `contract`. An input that only a condition uses needs
 such a type unless it is text, for example `{ read: "signed", type: "boolean" }`.
 
+Inside an [isolated region](template-regions.md), `from: "document"` reads that
+region's own inputs, because the region stands in for the document.
+
 To read an input of an enclosing linked use, connect the path with
 `templateConnection`. An input shared from [another document](shared-values.md)
 works the same way, and an unavailable one leaves the condition pending.
@@ -126,5 +129,3 @@ mismatch names the region and the declarations that give the input its type.
 - A reference from shown content to a key in a region that is left out makes the
   projection invalid, and admission refuses the answer that causes it. While the
   region is pending, the reference is accepted.
-- Diagnosing a `from: "document"` read inside an isolated region follows with
-  [#83](https://github.com/animanta/ml-collab-codec/issues/83).

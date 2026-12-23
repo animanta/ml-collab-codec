@@ -14,6 +14,7 @@ import { evaluateTemplate } from "./project.ts";
 import type { Resolver } from "./resolve.ts";
 import type { Resolved } from "./resolved.ts";
 import { pathOf, prop } from "./scope.ts";
+import { isIsolated } from "./isolation.ts";
 
 /** What stays true of a document while edits only fill answers or touch plain content. */
 interface Structure {
@@ -129,7 +130,10 @@ class Admission {
           : undefined;
     if (answer?.tag === TAGS.answer) {
       const { parentId } = answer;
-      const owned = parentId === ROOT_ID || table.get(parentId ?? "")?.tag === TAGS.use;
+      const owned =
+        parentId === ROOT_ID ||
+        table.get(parentId ?? "")?.tag === TAGS.use ||
+        isIsolated(table.get(parentId ?? ""));
       const plain = answer.children.every((id) => table.get(id)?.tag === TEXT_TAG);
       return plain && owned && parentId !== null ? { owner: parentId } : "structure";
     }
@@ -175,10 +179,14 @@ class Admission {
         return a === undefined || b === undefined ? a !== b : !sameValue(a, b);
       });
     const reaches = new Map<string, boolean>();
+    const nested = (id: string): readonly TableNode[] => {
+      const { uses, isolated } = reader.scope(id);
+      return [...uses, ...isolated];
+    };
     const below = (id: string): boolean => {
       const known = reaches.get(id);
       if (known !== undefined) return known;
-      const found = reader.scope(id).uses.some((use) => filled.has(use.id) || below(use.id));
+      const found = nested(id).some((owner) => filled.has(owner.id) || below(owner.id));
       reaches.set(id, found);
       return found;
     };
@@ -196,11 +204,9 @@ class Admission {
       this.scopes += 1;
       if (affected && steers(id, resolved, previous)) return false;
       if (affected && !this.accepts(structure, id, table, resolved)) return false;
-      return reader
-        .scope(id)
-        .uses.every((use): boolean =>
-          visit(use.id, [...instance, use.id], resolved, previous, affected),
-        );
+      return nested(id).every((owner): boolean =>
+        visit(owner.id, [...instance, owner.id], resolved, previous, affected),
+      );
     };
     try {
       return visit(ROOT_ID, []);

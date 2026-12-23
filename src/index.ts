@@ -265,6 +265,7 @@ export type {
   TemplateExpression,
   TemplateRead,
 } from "./template/expression.ts";
+export type { IsolationChoice } from "./template/isolate.ts";
 export { TemplateAuthor } from "./template/author.ts";
 export type { TextRange, VariableUse } from "./template/author.ts";
 export { templateValidator } from "./template/admission.ts";

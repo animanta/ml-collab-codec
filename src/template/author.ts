@@ -4,7 +4,7 @@ import { textHunks } from "../core/diff-text.ts";
 import { getAtPath } from "../core/json-path.ts";
 import { publicId } from "../core/supplied.ts";
 import { ROOT_ID, TEXT_TAG, children, textOf } from "../core/table.ts";
-import type { TableNode } from "../core/table.ts";
+import type { Table, TableNode } from "../core/table.ts";
 import type { JsonObject, JsonValue } from "../core/types.ts";
 import { isJsonObject } from "../core/types.ts";
 import { answerText, assign, sameValue, scalarText } from "./answers.ts";
@@ -14,7 +14,11 @@ import type { TemplateSchema } from "./format.ts";
 import type { OwnerReads } from "./owners.ts";
 import { projectTemplate } from "./project.ts";
 import type { TemplateInput } from "./resolved.ts";
+import type { IsolationChoice } from "./isolate.ts";
+import { isolateRegion } from "./isolate.ts";
+import { copyRegion } from "./copy.ts";
 import { pathOf, prop } from "./scope.ts";
+import { isIsolated, scopeOwner } from "./isolation.ts";
 
 export interface VariableUse {
   readonly path: string;
@@ -115,7 +119,7 @@ export class TemplateAuthor {
   }
 
   /**
-   * Set, replace or clear (`undefined`) an answer. The instance lists linked uses from the
+   * Set, replace or clear (`undefined`) an answer. The instance lists the owners from the
    * outermost inward, as in `TemplateScope`. A connected input writes to its source.
    */
   setAnswer(instance: readonly string[], path: string, value: JsonValue | undefined): this {
@@ -130,7 +134,7 @@ export class TemplateAuthor {
         pathOf(connection, "to") + path.slice(pathOf(connection).length),
         value,
       );
-    if (instance.length > 1)
+    if (instance.slice(0, -1).some((id) => this.row(id).tag === TAGS.use))
       reject(scope, `${path}: this answer is part of the shared region`, path);
     this.write(scope, path, value);
     return this;
@@ -176,6 +180,49 @@ export class TemplateAuthor {
     this.append(use, { id, tag: TAGS.connection, props: { path, to } });
     this.check();
     return id;
+  }
+
+  /**
+   * Give a region its own answers and refuse references across its border. Every crossing is
+   * reported. List a shared path in `localize` to copy its current answer into the region.
+   */
+  isolateRegion(region: string, { localize = [] }: IsolationChoice = {}): this {
+    isolateRegion(this.builder, this.schema, this.newId, region, {
+      localize,
+      copying: false,
+      owners: this.owners,
+    });
+    this.check();
+    return this;
+  }
+
+  /**
+   * Insert an isolated copy of a region of this or another document of the same format. The copy
+   * keeps its partial answers and gets fresh IDs and keys. The source is never modified.
+   */
+  copyRegion(
+    source: Table,
+    region: string,
+    parent: string,
+    index: number,
+    { localize = [] }: IsolationChoice = {},
+  ): string {
+    const spec = copyRegion(source, this.schema, this.newId, region, localize, this.owners);
+    const id = this.builder.insertNode(parent, index, spec);
+    this.check();
+    return id;
+  }
+
+  /** Move a region with its identities. Only an isolated region may change its enclosing scope. */
+  moveRegion(region: string, parent: string, index: number): this {
+    const row = this.row(region);
+    if (row.tag !== TAGS.region) reject(region, "this element is not a region");
+    const read = (id: string): TableNode => this.row(id);
+    if (!isIsolated(row) && scopeOwner(read, region) !== scopeOwner(read, parent))
+      reject([region, parent], "isolate the region before moving it to another scope");
+    this.builder.moveNode(region, parent, index);
+    this.check();
+    return this;
   }
 
   private check(): void {
@@ -224,13 +271,12 @@ export class TemplateAuthor {
     return out;
   }
 
-  /** Content written inside a linked use's answer belongs to that use. */
+  /** Content written inside the answer of a linked use or isolated region belongs to that owner. */
   private inputAt(site: string, path: string): { input: TemplateInput; scope: string } {
     const row = this.row(site);
     const target = row.tag === TAGS.binding ? prop(row, "element") : site;
-    const scope = this.enclosing(this.builder.read(target) === undefined ? ROOT_ID : target, [
-      TAGS.use,
-    ]);
+    const owner = scopeOwner((id) => this.row(id), this.builder.read(target) ? target : ROOT_ID);
+    const scope = owner === ROOT_ID ? undefined : owner;
     const { scopes } = projectTemplate(this.builder.current(), this.schema, this.owners);
     const found = scopes.find(({ instance }) => instance.at(-1) === scope);
     const input = found?.inputs.find((candidate) => candidate.path === path);

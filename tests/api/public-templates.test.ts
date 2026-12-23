@@ -48,6 +48,7 @@ import type {
   ConditionInput,
   ConditionResult,
   GuardedAction,
+  IsolationChoice,
   ProjectedBinding,
   SemanticPlan,
   TemplateCondition,
@@ -169,6 +170,12 @@ test("Public template types describe inputs, linked uses and diagnostics", () =>
   expect(input).toMatchObject({ path: "name", state: "answered", value: "Ada" });
   const impact: readonly TemplateImpact[] = previewTemplateImpact(marked, marked, schema);
   expect(impact.map(({ change }) => change)).toEqual(["unchanged"]);
+  const choice: IsolationChoice = { localize: ["name"] };
+  const sealed = new ChangeBuilder(marked, { replica: "r", seq: 2 });
+  const region = [...marked.values()].find(({ tag }) => tag === "templateRegion")?.id ?? "";
+  new TemplateAuthor(sealed, schema, createAllocator("s")).isolateRegion(region, choice);
+  const owners = projectTemplate(sealed.current(), schema).scopes.map(({ instance }) => instance);
+  expect(owners).toContainEqual([region]);
   expect(() =>
     defineTemplateSchema({
       ...host,

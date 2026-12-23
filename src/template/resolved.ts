@@ -61,6 +61,8 @@ export interface Resolved {
   readonly id: string;
   readonly outer: Resolved | undefined;
   readonly links: readonly { readonly path: string; readonly to: string }[];
+  /** Raw values by path, with the answer, connection or owner that supplies each. */
+  readonly supplied: ReadonlyMap<string, { readonly value: JsonValue; readonly at: string }>;
   inputs: ReadonlyMap<string, Omit<TemplateInput, "dormant">>;
   values: JsonObject;
   owners: readonly TemplateOwner[];
@@ -73,6 +75,13 @@ export interface Resolved {
   readonly live: Set<string>;
   /** Live paths whose answer the projection cannot do without. */
   readonly needed: Set<string>;
+}
+
+/** An element with bound properties, as projected but before any key is renamed. */
+export interface BoundNode {
+  readonly row: TableNode;
+  readonly scope: Resolved;
+  readonly props: JsonObject;
 }
 
 /** Follow connections outward to the scope that holds the answer. */

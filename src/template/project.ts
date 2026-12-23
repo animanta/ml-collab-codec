@@ -14,6 +14,7 @@ import type { TemplateSchema } from "./format.ts";
 import type { OwnerReads } from "./owners.ts";
 import { markLive, ownerOf } from "./resolved.ts";
 import type {
+  BoundNode,
   Resolved,
   Slot,
   TemplateCondition,
@@ -21,13 +22,15 @@ import type {
   TemplateInputAddress,
 } from "./resolved.ts";
 import { Resolver } from "./resolve.ts";
+import { isIsolated, keyCrossings, refuseCrossings } from "./isolation.ts";
 import { ScopeReader, pathOf, prop } from "./scope.ts";
+import type { Crossing } from "./isolation.ts";
 
 /** Bounds nested linked uses, whose expansion can grow faster than the document. */
 const MAX_INSTANCES = 10_000;
 
 export interface TemplateScope {
-  /** Linked uses from the outermost inward. Empty for the document itself. */
+  /** Linked uses and isolated regions, outermost first. Empty for the document itself. */
   readonly instance: readonly string[];
   readonly region?: string;
   readonly inputs: readonly TemplateInput[];
@@ -35,9 +38,9 @@ export interface TemplateScope {
   readonly unused: readonly string[];
   /** Conditions of the regions in this scope, in document order. */
   readonly conditions: readonly TemplateCondition[];
-  /** The linked use lies in a region that is left out. */
+  /** The linked use or isolated region lies in a region that is left out. */
   readonly dormant: boolean;
-  /** Projected content of a linked use. */
+  /** Projected content of a linked use or isolated region. */
   readonly content?: readonly ContentItem[];
 }
 
@@ -48,7 +51,7 @@ export interface TemplateProjection {
    */
   readonly root: ComponentNode;
   readonly complete: boolean;
-  /** The document's own scope first, then linked uses in document order. */
+  /** The document's own scope first, then the others in document order. */
   readonly scopes: readonly TemplateScope[];
   /** Bindings whose element was deleted. */
   readonly detached: readonly string[];
@@ -61,10 +64,15 @@ interface Rendered {
   content?: readonly ContentItem[];
 }
 
-class Projector {
+export class Projector {
   readonly rendered: Rendered[] = [];
   readonly absent = new Map<string, Set<string>>();
   readonly resolver: Resolver;
+  readonly bound: BoundNode[] = [];
+  /** Isolated regions that directly contain a projected node, innermost first. */
+  private readonly isolated = new Map<ComponentNode, string[]>();
+  /** What `from: "document"` reads: the document, or the isolated region being rendered. */
+  private base: Resolved | undefined;
   private readonly showing = new Set<Slot>();
   /** Whether the content being rendered is shown. */
   private state: ConditionResult["state"] = "met";
@@ -74,30 +82,69 @@ class Projector {
     private readonly table: Table,
     private readonly host: SchemaProfile,
     reads: OwnerReads,
+    /** A region whose references are examined as if it were already isolated. */
+    private readonly candidate?: string,
   ) {
     this.resolver = new Resolver(new ScopeReader(table, host), host, reads);
   }
 
+  document(): ComponentNode {
+    const row = this.table.get(ROOT_ID) ?? reject(ROOT_ID, "table has no root");
+    const scope = this.resolver.resolve(ROOT_ID, []);
+    return this.node(row, scope, "", this.scope(scope));
+  }
+
+  /** The outermost appearance of a scope. */
+  resolved(id: string): Resolved | undefined {
+    const found = this.rendered.filter(({ scope }) => scope.id === id).map(({ scope }) => scope);
+    return found.sort((a, b) => a.instance.length - b.instance.length)[0];
+  }
+
+  keyCrossings(root: ComponentNode): readonly Crossing[] {
+    return this.isolated.size === 0 ? [] : keyCrossings(root, this.host, this.isolated);
+  }
+
+  private readonly replaced = (node: ComponentNode, copy: ComponentNode): void => {
+    const regions = this.isolated.get(node);
+    if (regions !== undefined) this.isolated.set(copy, regions);
+  };
+
   /** Render a scope and record it, keeping scopes in document order. */
-  scope(scope: Resolved, use: TableNode | undefined): ContentItem[] {
+  private scope(scope: Resolved, owner?: TableNode, prefix = ""): ContentItem[] {
     if (this.rendered.length >= MAX_INSTANCES)
-      reject(use?.id ?? ROOT_ID, "linked uses expand beyond the supported limit");
+      reject(owner?.id ?? ROOT_ID, "linked uses expand beyond the supported limit");
     const dormant = this.state === "unmet";
-    if (use === undefined) {
+    if (owner === undefined) {
+      this.base = scope;
       this.rendered.push({ scope, dormant });
       return this.render(children(this.table, ROOT_ID), scope, "");
     }
-    const region = this.resolver.reader.regionOf(use);
+    const repeated = owner.tag === TAGS.use;
+    const region = repeated ? this.resolver.reader.regionOf(owner) : owner;
     const record: Rendered = { scope, dormant, region: region.id };
     this.rendered.push(record);
-    const prefix = scope.instance.map((id) => `${id}/`).join("");
-    const content = rekey(joinText(this.region(region, scope, prefix)), this.host, `${use.id}/`);
+    // An isolated region is shown in place, so only linked uses rename what they repeat.
+    const inner = repeated ? `${prefix}${owner.id}/` : prefix;
+    const { base } = this;
+    if (isIsolated(region)) this.base = scope;
+    const shown = joinText(this.region(region, scope, inner));
+    this.base = base;
+    const content = repeated ? rekey(shown, this.host, `${owner.id}/`, this.replaced) : shown;
     record.content = content;
     return content;
   }
 
   /** Every region is rendered, so an answer that is out of use still has to be valid. */
   private region(row: TableNode, scope: Resolved, prefix: string): ContentItem[] {
+    const items = this.conditional(row, scope, prefix);
+    if (isIsolated(row) || row.id === this.candidate)
+      for (const item of items)
+        if (typeof item !== "string")
+          this.isolated.set(item, [...(this.isolated.get(item) ?? []), row.id]);
+    return items;
+  }
+
+  private conditional(row: TableNode, scope: Resolved, prefix: string): ContentItem[] {
     const rows = children(this.table, row.id);
     const state = this.condition(row, scope);
     if (state === "met") return this.render(rows, scope, prefix);
@@ -112,7 +159,7 @@ class Projector {
     const expression = this.resolver.reader.condition(row.id);
     if (expression === undefined) return "met";
     const source = ({ from }: TemplateRead): Resolved =>
-      from === undefined ? scope : (this.resolver.document ?? scope);
+      from === undefined ? scope : (this.base ?? scope);
     const { state, waitingFor } = evaluate(
       expression,
       (read) => this.resolver.fact(read, source(read)),
@@ -187,9 +234,13 @@ class Projector {
       case TAGS.owner:
         return [];
       case TAGS.region:
-        return this.region(row, scope, prefix);
-      case TAGS.use:
-        return this.scope(this.resolver.resolve(row.id, [...scope.instance, row.id], scope), row);
+        return isIsolated(row)
+          ? this.scope(this.resolver.resolve(row.id, [...scope.instance, row.id]), row, prefix)
+          : this.region(row, scope, prefix);
+      case TAGS.use: {
+        const inner = this.resolver.resolve(row.id, [...scope.instance, row.id], scope);
+        return this.scope(inner, row, prefix);
+      }
       case TAGS.variable:
         return this.variable(row, scope, prefix);
       default:
@@ -215,15 +266,22 @@ class Projector {
     if (mark === "") slot.shown = true;
     const items = this.render(slot.nodes, slot.scope, mark);
     this.showing.delete(slot);
-    return mark === "" ? items : rekey(items, this.host, `${row.id}/`);
+    return mark === "" ? items : rekey(items, this.host, `${row.id}/`, this.replaced);
   }
 
-  node(row: TableNode, scope: Resolved, prefix: string, content?: ContentItem[]): ComponentNode {
+  private node(
+    row: TableNode,
+    scope: Resolved,
+    prefix: string,
+    content?: ContentItem[],
+  ): ComponentNode {
     const address = publicId(row);
     const persisted = row.id === ROOT_ID ? address !== undefined : row.persisted;
     const id = persisted && address !== undefined ? prefix + address : undefined;
     const props: Record<string, JsonValue> = { ...row.props };
-    for (const binding of address === undefined ? [] : (scope.bindings.get(address) ?? [])) {
+    const bindings = address === undefined ? [] : (scope.bindings.get(address) ?? []);
+    if (bindings.length > 0) this.bound.push({ row, scope, props });
+    for (const binding of bindings) {
       const input = scope.inputs.get(pathOf(binding));
       const name = prop(binding, "property");
       const required = this.host.components[row.tag]?.props.required ?? [];
@@ -269,9 +327,9 @@ export function evaluateTemplate(
   owners: OwnerReads = new Map(),
 ): { readonly projection: TemplateProjection; readonly resolver: Resolver } {
   const projector = new Projector(table, schema.host, owners);
-  const row = table.get(ROOT_ID) ?? reject(ROOT_ID, "table has no root");
-  const scope = projector.resolver.resolve(ROOT_ID, []);
-  const built = projector.node(row, scope, "", projector.scope(scope, undefined));
+  refuseCrossings(projector.resolver.reader.crossings);
+  const built = projector.document();
+  refuseCrossings(projector.keyCrossings(built));
   const root = { ...built, content: withoutHidden(built.content ?? []) };
   const { diagnostics } = normalizeDocument(
     withoutPlaceholders(root),

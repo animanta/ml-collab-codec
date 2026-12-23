@@ -1,4 +1,5 @@
 import {
+  ROOT_ID,
   Authority,
   ChangeBuilder,
   Client,
@@ -177,6 +178,17 @@ export function draft(
   const reason = schemaValidator(schema.stored)(candidate, builder.changes, table);
   if (reason !== null) throw new Error(reason);
   return candidate;
+}
+
+/** The same document with an isolated copy of its first region at the start. */
+export function withIsolatedCopy(table: Table, localize: readonly string[]): Table {
+  const [region = ""] = ids(table, "templateRegion");
+  return draft(
+    table,
+    contract,
+    (author) => author.copyRegion(table, region, ROOT_ID, 0, { localize }),
+    "i",
+  );
 }
 
 export function run(table: Table, parent: string, index = 0): string {

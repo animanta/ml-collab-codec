@@ -34,6 +34,7 @@ import {
   run,
   shown,
   sites,
+  withIsolatedCopy,
 } from "../support/templates.ts";
 
 /** `terms.days` in prose and a property, two linked uses, one of them connected outward. */
@@ -439,7 +440,9 @@ function mutate(
 }
 
 test("T01 Quick admission agrees with a complete projection after random edits", () => {
-  for (const { table } of [agreement(), conditional(limits)]) agrees(table);
+  const { table } = agreement();
+  const isolated = withIsolatedCopy(table, ["terms.days"]);
+  for (const start of [table, conditional(limits).table, isolated]) agrees(start);
 });
 
 function agrees(table: Table): void {

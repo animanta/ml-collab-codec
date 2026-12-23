@@ -6,6 +6,7 @@ import { TAGS, isTemplateTag } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
 import type { OwnerReads } from "./owners.ts";
 import { projectTemplate } from "./project.ts";
+import { isIsolated } from "./isolation.ts";
 import type { TemplateScope } from "./project.ts";
 
 export interface TemplateImpact {
@@ -13,7 +14,7 @@ export interface TemplateImpact {
   readonly change: "added" | "removed" | "changed" | "unchanged";
 }
 
-/** Compare every linked use before and after a staged edit. Neither table is modified. */
+/** Compare every linked use and isolated region before and after a staged edit. Neither table is modified. */
 export function previewTemplateImpact(
   before: Table,
   after: Table,
@@ -54,18 +55,24 @@ function plain(record: SubtreeRecord): boolean {
 
 /**
  * True when a request only fills, changes or clears answers. Hosts use it in `authorize` to
- * admit people who may fill a template but not edit it. An answer of a linked use nested in a
- * region is part of that region's shared content, so it does not count as filling.
+ * admit people who may fill a template but not edit it. An answer below a region that linked
+ * uses can repeat is part of that region's shared content, so it does not count as filling.
  */
 export function editsOnlyAnswers(changes: readonly Change[], current: Table): boolean {
   const added = new Set<string>();
   const content = new Set<string>();
+  const repeated = new Set(
+    [...current.values()].flatMap(({ tag, props }) => (tag === TAGS.use ? [props["region"]] : [])),
+  );
   const parentOf = (id: string): string | undefined => current.get(id)?.parentId ?? undefined;
   const fillable = (owner: string): boolean => {
     if (owner === ROOT_ID) return true;
-    if (current.get(owner)?.tag !== TAGS.use) return false;
-    for (let id = parentOf(owner); id !== undefined; id = parentOf(id))
-      if (current.get(id)?.tag === TAGS.region) return false;
+    const row = current.get(owner);
+    if (row?.tag !== TAGS.use && !isIsolated(row)) return false;
+    for (let id = parentOf(owner); id !== undefined; id = parentOf(id)) {
+      const around = current.get(id);
+      if (around?.tag === TAGS.region && (!isIsolated(around) || repeated.has(id))) return false;
+    }
     return true;
   };
   const isAnswer = (id: string): boolean => {

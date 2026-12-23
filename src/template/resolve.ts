@@ -13,13 +13,11 @@ import { connectedOwners, supplyOwners, withoutUnavailable } from "./owners.ts";
 import type { OwnerReads } from "./owners.ts";
 import type { Resolved, Slot, TemplateInput } from "./resolved.ts";
 import type { ScopeReader } from "./scope.ts";
-import { pathOf, prop, resolveReference } from "./scope.ts";
+import { resolveReference } from "./host-contract.ts";
+import { pathOf, prop } from "./scope.ts";
 
 /** Infers interfaces and combines answers, connections, defaults and constants. */
 export class Resolver {
-  /** The document's own scope, resolved before any linked use. */
-  document: Resolved | undefined;
-
   constructor(
     readonly reader: ScopeReader,
     private readonly host: SchemaProfile,
@@ -76,6 +74,7 @@ export class Resolver {
       values: {},
       inputs: new Map(),
       owners: [],
+      supplied,
     };
     for (const row of answers) {
       const path = pathOf(row);
@@ -115,7 +114,6 @@ export class Resolver {
         return [path, this.input(model, path, self, given, shared, to)];
       }),
     );
-    this.document ??= self;
     return self;
   }
 

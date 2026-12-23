@@ -4,10 +4,13 @@ import type { SchemaProfile } from "../core/schema.ts";
 import { publicId } from "../core/supplied.ts";
 import { ROOT_ID, children } from "../core/table.ts";
 import type { Table, TableNode } from "../core/table.ts";
-import type { JsonObject, JsonValue } from "../core/types.ts";
+import type { JsonObject } from "../core/types.ts";
 import { isJsonObject } from "../core/types.ts";
 import { parseExpression, readsOf } from "./expression.ts";
 import type { Expression, TemplateRead } from "./expression.ts";
+import { hostContract } from "./host-contract.ts";
+import { isIsolated, isolation } from "./isolation.ts";
+import type { Crossing } from "./isolation.ts";
 import { TAGS, contractProblem, reject, within } from "./format.ts";
 
 /** One use of a path, with the contract facts it contributes. */
@@ -24,11 +27,13 @@ export interface Contribution {
 }
 
 interface ScopeRows {
-  /** `$root` or the ID of a linked use. */
+  /** `$root` or the ID of a linked use or isolated region. */
   readonly id: string;
   readonly variables: readonly TableNode[];
   readonly bindings: readonly TableNode[];
   readonly uses: readonly TableNode[];
+  /** Isolated regions placed in this scope. They share none of its paths. */
+  readonly isolated: readonly TableNode[];
   /** Regions with a condition, which is evaluated in this scope. */
   readonly conditional: readonly TableNode[];
 }
@@ -48,55 +53,13 @@ export function pathOf(row: TableNode, name = "path"): string {
   return path;
 }
 
-/** Follow local `$ref`s of one schema. Members keep theirs. */
-export function resolveReference(
-  schema: JsonValue | undefined,
-  definitions: JsonObject,
-): JsonValue | undefined {
-  for (let depth = 0; depth < 32 && isJsonObject(schema); depth++) {
-    const { $ref: ref, ...rest }: JsonObject = schema;
-    if (typeof ref !== "string") break;
-    const target: JsonValue | undefined = definitions[ref.replace("#/$defs/", "")];
-    schema = { ...(isJsonObject(target) ? target : {}), ...rest };
-  }
-  return schema;
-}
-
-/** Resolve a declared property to its own schema, following a local `$ref`. */
-function hostContract(host: SchemaProfile, tag: string, property: string): JsonObject | undefined {
-  const component = host.standardProps[tag];
-  if (component === undefined) return host.unknownComponents === "reject" ? undefined : {};
-  let schema: JsonValue | undefined = getAtPath(component, ["properties", property]);
-  if (schema === undefined)
-    return host.components[tag]?.props.additional?.kind === "reject" ? undefined : {};
-  schema = resolveReference(schema, host.definitions);
-  // A host default fills an absent property. It is not a decision by the template's author.
-  return isJsonObject(schema)
-    ? Object.fromEntries(
-        Object.entries(schema).filter(
-          ([key]) =>
-            // Other annotations describe the property, not the value.
-            (!key.startsWith("x-") || key === "x-decimal") &&
-            ![
-              "default",
-              "title",
-              "description",
-              "examples",
-              "deprecated",
-              "readOnly",
-              "writeOnly",
-              "$comment",
-            ].includes(key),
-        ),
-      )
-    : {};
-}
-
-/** Reads template elements of one immutable table. Regions stay transparent to their scope. */
+/** Reads template elements of one immutable table. Only isolated regions have their own scope. */
 export class ScopeReader {
   private readonly scopes: Map<string, ScopeRows>;
   private readonly contributed: Map<string, readonly Contribution[]>;
   private readonly bound: readonly TableNode[];
+  /** Bindings and linked uses whose target lies across the border of an isolated region. */
+  readonly crossings: readonly Crossing[];
   private readonly conditions: Map<string, Expression>;
 
   constructor(
@@ -109,14 +72,25 @@ export class ScopeReader {
     this.conditions = earlier?.conditions ?? new Map<string, Expression>();
     if (earlier !== undefined) {
       this.bound = earlier.bound;
+      this.crossings = earlier.crossings;
       return;
     }
     const rows = [...table.values()];
     this.bound = rows.filter(({ tag }) => tag === TAGS.binding);
     for (const row of rows) {
-      const parent = row.parentId === null ? undefined : table.get(row.parentId)?.tag;
-      if (row.tag === TAGS.answer && row.parentId !== ROOT_ID && parent !== TAGS.use)
-        reject(row.id, "an answer belongs to the document root or a linked use");
+      const holder = row.parentId === null ? undefined : table.get(row.parentId);
+      const parent = holder?.tag;
+      if (
+        row.tag === TAGS.answer &&
+        row.parentId !== ROOT_ID &&
+        parent !== TAGS.use &&
+        !isIsolated(holder)
+      )
+        reject(
+          row.id,
+          "an answer belongs to the document root, a linked use or an isolated region",
+          pathOf(row),
+        );
       if (row.tag === TAGS.owner && row.parentId !== ROOT_ID && parent !== TAGS.use)
         reject(row.id, "an owner belongs to the document root or a linked use");
       if (row.tag === TAGS.binding && row.parentId !== ROOT_ID && parent !== TAGS.region)
@@ -125,6 +99,27 @@ export class ScopeReader {
       const when = row.tag === TAGS.region ? row.props["when"] : undefined;
       if (when !== undefined) this.conditions.set(row.id, parseExpression(when, row.id));
     }
+    this.crossings = rows.flatMap((row) => {
+      const from = isolation(table, row);
+      if (row.tag === TAGS.owner && from.length > 0)
+        return [{ at: [row.id], from, message: "this shared value crosses an isolated region" }];
+      const target =
+        row.tag === TAGS.use
+          ? this.regionOf(row)
+          : row.tag === TAGS.binding
+            ? this.element(prop(row, "element"))
+            : undefined;
+      if (target === undefined) return [];
+      return from[0] === isolation(table, target)[0]
+        ? []
+        : [
+            {
+              at: [row.id, target.id],
+              from,
+              message: `this ${row.tag === TAGS.use ? "linked use" : "binding"} crosses an isolated region`,
+            },
+          ];
+    });
   }
 
   regionOf(use: TableNode): TableNode {
@@ -132,6 +127,22 @@ export class ScopeReader {
     return region?.tag === TAGS.region
       ? region
       : reject(use.id, `linked use refers to missing region "${prop(use, "region")}"`);
+  }
+
+  /**
+   * Regions whose conditions read the inputs of this scope with `from: "document"`. An isolated
+   * region stands in for the document, and so does a linked use that repeats one.
+   */
+  addressing(id: string): readonly TableNode[] {
+    const owner = this.table.get(id);
+    const region = owner?.tag === TAGS.use ? this.regionOf(owner) : owner;
+    if (region === undefined || (id !== ROOT_ID && !isIsolated(region))) return [];
+    return [...this.conditions.keys()].flatMap((at) => {
+      const row = this.table.get(at);
+      if (row === undefined) return [];
+      const root = isIsolated(row) ? at : (isolation(this.table, row)[0] ?? ROOT_ID);
+      return root === region.id ? [row] : [];
+    });
   }
 
   /** The condition of a region, or undefined when the region is always shown. */
@@ -153,11 +164,13 @@ export class ScopeReader {
     if (known !== undefined) return known;
     const variables: TableNode[] = [];
     const uses: TableNode[] = [];
+    const isolated: TableNode[] = [];
     const conditional: TableNode[] = [];
     const elements = new Set<string>();
     const visit = (row: TableNode): void => {
       if (row.tag === TAGS.variable) variables.push(row);
       else if (row.tag === TAGS.use) uses.push(row);
+      else if (isIsolated(row)) isolated.push(row);
       else {
         const address = publicId(row);
         if (address !== undefined) elements.add(address);
@@ -168,14 +181,22 @@ export class ScopeReader {
     const owner = this.table.get(id);
     if (owner === undefined) reject(id, "unknown scope");
     if (id === ROOT_ID) visit(owner);
-    else {
-      visit(this.regionOf(owner));
+    else if (owner.tag !== TAGS.use) {
+      if (this.conditions.has(id)) conditional.push(owner);
+      children(this.table, id).forEach(visit);
+    } else {
+      const region = this.regionOf(owner);
+      if (this.conditions.has(region.id)) conditional.push(region);
+      // A linked use shows the region's content with its own answers, never the region's.
+      const shared = children(this.table, region.id);
+      shared.filter(({ tag }) => tag !== TAGS.answer).forEach(visit);
       this.carriers(id).answers.forEach(visit);
     }
     const rows = {
       id,
       variables,
       uses,
+      isolated,
       conditional,
       bindings: this.bound.filter((row) => elements.has(prop(row, "element"))),
     };
@@ -254,6 +275,10 @@ export class ScopeReader {
     return out;
   }
 
+  documentReads(id: string): readonly Contribution[] {
+    return this.conditionReads({ ...this.scope(id), conditional: [] });
+  }
+
   /**
    * Reads of a condition are uses like any other. The document also collects every read
    * addressed to it, once for each region however often that region is repeated.
@@ -273,9 +298,8 @@ export class ScopeReader {
       );
     };
     const local = conditional.flatMap((row) => reads(row.id, ({ from }) => from === undefined));
-    if (id !== ROOT_ID) return local;
-    const outer = [...this.conditions.keys()].flatMap((at) =>
-      reads(at, ({ from }) => from !== undefined),
+    const outer = this.addressing(id).flatMap((row) =>
+      reads(row.id, ({ from }) => from !== undefined),
     );
     return [...local, ...outer];
   }

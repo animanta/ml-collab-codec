@@ -133,5 +133,5 @@ The tests named T01 and T02 in `template-owners.test.ts` hold the evidence.
 - A shared value that is valid here can still break a rule across elements of the
   host schema, such as a missing reference target. The projection then fails
   with that diagnostic.
-- Links across the boundary of an isolated region are checked with
-  [#83](https://github.com/animanta/ml-collab-codec/issues/83).
+- An [isolated region](template-regions.md) accepts no link to another document.
+  Isolation copies a readable value on request and is refused otherwise.

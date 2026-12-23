@@ -320,28 +320,30 @@ is unacceptable. All baseline tests and the extended test suite must actually pa
 
 These target scenarios extend the C21–C25 regression baseline. Run the
 [dialogue and staged generation examples](design/document-derived-templates.md)
-through public APIs with deterministic host results.
+through public APIs with deterministic host results. T IDs identify target
+scenarios. `acceptance:check` does not count them yet, so a passing check says
+nothing about their delivery.
 
-- Mark an existing paragraph and a structured row in two host schemas. Infer
+- **T01** Mark an existing paragraph and a structured row in two host schemas. Infer
   nested fields from dotted paths. Edit one declaration, diagnose incompatible
   uses and reopen source and JSON with equivalent bindings. Update affected template fixtures to the current contract.
-- Name a region without rebinding it. Seal and copy it twice. Verify local
+- **T02** Name a region without rebinding it. Seal and copy it twice. Verify local
   answers and internal references remain independent. Diagnose crossing links.
   A pinned reference retains its revision and independent answers.
-- Fill two linked uses of one region in the same document. Preview an edit to the
+- **T03** Fill two linked uses of one region in the same document. Preview an edit to the
   source region, then accept it. Both uses show the new fixed content and keep
   their answers and identities. A separate copy stays unchanged. Reject the edit
   for a user who may only fill, and undo it without losing a concurrent answer.
-- Project one collection through two layouts. Reorder identical-looking items,
+- **T04** Project one collection through two layouts. Reorder identical-looking items,
   change one value and verify both views by item ID. Exercise empty collections,
   single and multiple selections, dormant answers and computed dependencies.
-- Derive the same ordered dialogue inputs by manual markup and by matching.
+- **T05** Derive the same ordered dialogue inputs by manual markup and by matching.
   Reproject exact captures. Preserve overlapping alternatives, conflicting uses,
   ambiguous repeated rows and pending constraints. Report exhausted search.
-- Preview wording repairs and unmatched content separately from binding edits.
+- **T06** Preview wording repairs and unmatched content separately from binding edits.
   Discard leaves the source unchanged. Revalidate a subset, reject stale writes
   and undo accepted edits without losing another author's work.
-- Exercise direct tool input and persistent conversion. Verify unknown duration,
+- **T07** Exercise direct tool input and persistent conversion. Verify unknown duration,
   15000 and 15001 ms, stale measurement, duplicate callback, failure, fallback
   and termination. A matching query alone cannot start external work.
 

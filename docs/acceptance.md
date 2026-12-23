@@ -341,7 +341,8 @@ template completion. Named tests alone cannot establish behavioral coverage.
   single and multiple selections, dormant answers and computed dependencies.
 - **T05** Derive the same ordered dialogue inputs by manual markup and by matching.
   Reproject exact captures. Match existing unresolved bindings without flattening them. Preserve overlapping alternatives, conflicting uses,
-  ambiguous repeated rows and pending constraints. Report exhausted search.
+  ambiguous repeated rows and pending constraints. Pair repeated items with and
+  without declared keys. Keep recovered values proposed until accepted. Report exhausted search.
 - **T06** Preview wording repairs and unmatched content separately from binding edits.
   Discard leaves the source unchanged. Revalidate a subset, reject stale writes
   and undo accepted edits without losing another author's work.

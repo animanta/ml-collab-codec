@@ -1072,7 +1072,9 @@ follow source edits. Replace changed template formats and APIs directly.
 Retire obsolete template contracts without migration or compatibility layers.
 Preserve all established Codec contracts outside templates.
 
-Matching reads a snapshot without mutation. Report structural fit, outstanding
+Matching reads a snapshot without mutation. It describes correspondence and creates
+no link. Recovered values are proposed bindings until the author accepts a
+transformation. Pairing repeated items never requires explicit keys. Report structural fit, outstanding
 inputs and applicability independently. Preserve competing explanations and
 distinguish a bounded search that stopped early from a complete negative result.
 A host may consume a derived projection directly. Applying a repair or semantic

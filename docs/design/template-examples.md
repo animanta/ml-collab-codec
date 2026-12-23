@@ -8,8 +8,9 @@ describe data. They prescribe neither markup nor a new host schema.
 
 **T01.** Start with “Due in 30 days” and an element whose required integer
 property also holds 30. Select the digits and the property and explicitly
-bind both to `terms.days` as an integer. The interface contains one integer
-under `terms`. The current answer is 30. Equal values elsewhere stay independent.
+bind both to `terms.days` as an integer. The preview shows one integer under
+`terms` with 30 as its proposed value. Accept the binding, and 30 becomes the
+current answer. Equal values elsewhere stay independent.
 
 Try 45. The preview reads “Due in 45 days” and the property projects as the
 integer 45. Discard restores the original view. Accept, save and reopen.
@@ -50,11 +51,20 @@ input `days`. Elsewhere, the same phrase contains an unanswered integer
 both labelled “Service”, with amounts 2 and 3. A second region shows the
 labels in reverse key order. Mark the first group as a multiplicator and
 bind the second to the same collection. Alternatively, fit that known pattern
-to the two plain regions. Both routes yield two items and a total of 5.
+to the two plain regions. Both routes yield two items and a total of 5. Fitting
+proposes the items and their pairing. They persist only after acceptance.
 
 Rename A. The first label in one region and the last in the other change.
-Repeat with indistinguishable keys. Report the ambiguous pairing and leave
-it unresolved. An unexpected child between items must appear in the preview.
+
+Repeat without any keys. Label the items “Design” and “Review” and show both
+labels in each region, in different orders. The labels are now distinct, so
+they pair the items. Report them as the evidence. Then label both “Service”
+again, with nothing else to tell them apart. Report the ambiguous pairing and
+leave it unresolved. Duplicate keys give the same result when no other evidence
+separates the items. Stable identities, declared keys and structure can all
+serve as evidence. None of them is mandatory.
+
+An unexpected child between items must appear in the preview.
 
 Give a tool the ordered values directly, then try a tool requiring persistent
 structure. Only the latter requires conversion. After writing a result, query

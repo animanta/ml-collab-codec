@@ -1066,7 +1066,9 @@ The [document-derived template contract](design/document-derived-templates.md)
 governs template authoring and reuse. A document serves as an implicit root. Optional
 named regions identify reusable content. Infer the typed interface from native
 uses, preserving dotted paths and item identity. Naming, isolation and reuse
-are independent operations. Replace changed template formats and APIs directly.
+are independent operations. Within one document, linked uses follow edits to their
+source region and keep their own answers. Copies and pinned references do not
+follow source edits. Replace changed template formats and APIs directly.
 Retire obsolete template contracts without migration or compatibility layers.
 Preserve all established Codec contracts outside templates.
 

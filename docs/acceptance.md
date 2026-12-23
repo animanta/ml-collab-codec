@@ -328,6 +328,10 @@ through public APIs with deterministic host results.
 - Name a region without rebinding it. Seal and copy it twice. Verify local
   answers and internal references remain independent. Diagnose crossing links.
   A pinned reference retains its revision and independent answers.
+- Fill two linked uses of one region in the same document. Preview an edit to the
+  source region, then accept it. Both uses show the new fixed content and keep
+  their answers and identities. A separate copy stays unchanged. Reject the edit
+  for a user who may only fill, and undo it without losing a concurrent answer.
 - Project one collection through two layouts. Reorder identical-looking items,
   change one value and verify both views by item ID. Exercise empty collections,
   single and multiple selections, dormant answers and computed dependencies.

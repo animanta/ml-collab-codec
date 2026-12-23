@@ -47,7 +47,17 @@ A document is an implicit template root. A writer or agent can mark a variable i
 
 An optional named root gives existing visible content a stable extent for reuse and recognition. The host defines legal extents, including rows or ranges where wrappers would violate its schema. Naming a region alone preserves existing bindings. An isolated root prevents cross-boundary semantic references in either direction. Resolve names by owner, scope, item identity and dotted path. A path groups data within a scope. Two isolated imports using the same spelling cannot collide. Report outstanding dependencies before sealing an existing region. Copy required values locally by explicit choice or leave the operation unapplied. Never silently rebind.
 
-An independent copy retains the authored constructs. Preserve semantic markup and partial answers, allocate fresh identities and remap internal references. A separate optional reference operation may reuse a named root at a pinned revision with local answers. Reference imports must respect isolation. A reference to source structure does not grant access to its live answers. Automatic updates and global use tracking are deferred.
+Reuse takes one of three forms, chosen explicitly by the author:
+
+| Form             | Where                                 | When the source is edited                            |
+| ---------------- | ------------------------------------- | ---------------------------------------------------- |
+| Linked use       | Same document as the source region    | Fixed content updates in every use. Answers remain.  |
+| Independent copy | Any document                          | Nothing changes in the copy.                         |
+| Pinned reference | Any document that can resolve the pin | Nothing changes until the author selects a revision. |
+
+A linked use keeps its own answers and identity. Editing the source region and filling a use are distinct operations with separate permissions. Before accepting a source edit, preview which uses change and which stay the same. Admission checks every affected use against the edited source, and undo restores the shared content while keeping later answers and other people's edits. Linked uses never cross a document boundary.
+
+An independent copy retains the authored constructs. Preserve semantic markup and partial answers, allocate fresh identities and remap internal references. A separate optional reference operation may reuse a named root at a pinned revision with local answers. Reference imports must respect isolation. A reference to source structure does not grant access to its live answers. Automatic updates of pinned references and use tracking across documents are deferred.
 
 ## Recognizing and applying a template
 

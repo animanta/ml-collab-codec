@@ -2,6 +2,8 @@ import type { ComponentNode, ContentItem, DocumentModel, JsonValue } from "./typ
 import type { ComponentSchema, PropertySchema, SchemaProfile } from "./schema.ts";
 import { type Diagnostic, type Result, diag, duplicateDefinition, err, ok } from "./diagnostics.ts";
 import { normalizeComponentProps } from "./normalize.ts";
+import { suppliedByContent } from "./supplied.ts";
+import type { SuppliedProperties } from "./supplied.ts";
 
 /** Resource bounds for documents accepted from any entry path. */
 export const DOCUMENT_LIMITS = { maxDepth: 256, maxNodes: 1_000_000, maxIdLength: 256 } as const;
@@ -13,6 +15,7 @@ interface State {
   readonly definitions: Set<string>;
   readonly references: { value: string; path: string }[];
   readonly ancestors: Set<object>;
+  readonly supplied: SuppliedProperties;
   nodes: number;
 }
 
@@ -154,7 +157,13 @@ function normalizeNode(
   if (component === undefined && state.profile.unknownComponents === "reject")
     state.diagnostics.push(diag("unknownTag", path, `unknown component <${tag}>`));
   const id = checkId(raw, component, path, state);
-  const props = normalizeComponentProps(state.profile, tag, raw["props"] ?? {}, `${path}.props`);
+  const props = normalizeComponentProps(
+    state.profile,
+    tag,
+    raw["props"] ?? {},
+    `${path}.props`,
+    id === undefined ? undefined : state.supplied.get(id),
+  );
   state.diagnostics.push(...props.diagnostics);
   collectRoles(component?.props, props.value, `${path}.props`, state);
   const content = normalizeContent(raw["content"], component, path, depth, state);
@@ -173,6 +182,7 @@ function normalizeNode(
 export function normalizeDocument(
   root: unknown,
   profile: SchemaProfile,
+  supplied: SuppliedProperties = suppliedByContent([root], profile),
 ): { root: ComponentNode | undefined; diagnostics: readonly Diagnostic[] } {
   const state: State = {
     profile,
@@ -181,6 +191,7 @@ export function normalizeDocument(
     definitions: new Set(),
     references: [],
     ancestors: new Set(),
+    supplied,
     nodes: 0,
   };
   const node = normalizeNode(root, "$", 0, state);
@@ -214,6 +225,7 @@ export function normalizeFragment(
     definitions: new Set(),
     references: [],
     ancestors: new Set(),
+    supplied: suppliedByContent(items, profile),
     nodes: 0,
   };
   const out: ContentItem[] = [];

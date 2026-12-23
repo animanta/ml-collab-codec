@@ -55,6 +55,7 @@ guides own their presentation and visual references.
 | [Agent access and providers](agents.md)     | Proposals, true edit bases and validated structured output                             |
 | [Ownership and runtime](runtime.md)         | Read-only snapshots, publication and derived recomputation                             |
 | [Native templates](native-templates.md)     | Authoring, scopes, projected bindings and admission                                    |
+| [Template variables](template-variables.md) | Marking values, inferred inputs, linked uses and previews                              |
 | [Composition and extension](composition.md) | Shared declarations, identity and version pinning                                      |
 | [Verification](verification.md)             | Reproducible checks, evidence and performance methodology                              |
 

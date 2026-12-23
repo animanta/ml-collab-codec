@@ -1,0 +1,225 @@
+import { segments } from "../composition/native.ts";
+import { getAtPath } from "../core/json-path.ts";
+import type { SchemaProfile } from "../core/schema.ts";
+import { publicId } from "../core/supplied.ts";
+import { ROOT_ID, children } from "../core/table.ts";
+import type { Table, TableNode } from "../core/table.ts";
+import type { JsonObject, JsonValue } from "../core/types.ts";
+import { isJsonObject } from "../core/types.ts";
+import { TAGS, contractProblem, reject, within } from "./format.ts";
+
+/** One use of a path, with the contract facts it contributes. */
+export interface Contribution {
+  readonly path: string;
+  readonly facts: JsonObject;
+  readonly content: boolean;
+  /** Row that contributes, prefixed by the linked uses it was reached through. */
+  readonly at: string;
+  /** The host schema may omit this property, so an answer is not needed. */
+  readonly optional: boolean;
+}
+
+interface ScopeRows {
+  /** `$root` or the ID of a linked use. */
+  readonly id: string;
+  readonly variables: readonly TableNode[];
+  readonly bindings: readonly TableNode[];
+  readonly uses: readonly TableNode[];
+  readonly answers: readonly TableNode[];
+  readonly connections: readonly TableNode[];
+}
+
+export function prop(row: TableNode, name: string): string {
+  const value = row.props[name];
+  return typeof value === "string" ? value : reject(row.id, `expected text in "${name}"`);
+}
+
+export function pathOf(row: TableNode, name = "path"): string {
+  const path = prop(row, name);
+  try {
+    segments(path);
+  } catch (error) {
+    reject(row.id, contractProblem(error), path);
+  }
+  return path;
+}
+
+/** Resolve a declared property to its own schema, following a local `$ref`. */
+function hostContract(host: SchemaProfile, tag: string, property: string): JsonObject | undefined {
+  const component = host.standardProps[tag];
+  if (component === undefined) return host.unknownComponents === "reject" ? undefined : {};
+  let schema: JsonValue | undefined = getAtPath(component, ["properties", property]);
+  if (schema === undefined)
+    return host.components[tag]?.props.additional?.kind === "reject" ? undefined : {};
+  for (let depth = 0; depth < 32 && isJsonObject(schema); depth++) {
+    const { $ref: ref, ...rest }: JsonObject = schema;
+    if (typeof ref !== "string") break;
+    const target: JsonValue | undefined = host.definitions[ref.replace("#/$defs/", "")];
+    schema = { ...(isJsonObject(target) ? target : {}), ...rest };
+  }
+  // A host default fills an absent property. It is not a decision by the template's author.
+  return isJsonObject(schema)
+    ? Object.fromEntries(
+        Object.entries(schema).filter(
+          ([key]) =>
+            !key.startsWith("x-") &&
+            ![
+              "default",
+              "title",
+              "description",
+              "examples",
+              "deprecated",
+              "readOnly",
+              "writeOnly",
+              "$comment",
+            ].includes(key),
+        ),
+      )
+    : {};
+}
+
+/** Reads template elements of one immutable table. Regions stay transparent to their scope. */
+export class ScopeReader {
+  private readonly scopes = new Map<string, ScopeRows>();
+  private readonly contributed = new Map<string, readonly Contribution[]>();
+  private readonly bound: readonly TableNode[];
+
+  constructor(
+    readonly table: Table,
+    private readonly host: SchemaProfile,
+  ) {
+    const rows = [...table.values()];
+    this.bound = rows.filter(({ tag }) => tag === TAGS.binding);
+    for (const row of rows) {
+      const parent = row.parentId === null ? undefined : table.get(row.parentId)?.tag;
+      if (row.tag === TAGS.answer && row.parentId !== ROOT_ID && parent !== TAGS.use)
+        reject(row.id, "an answer belongs to the document root or a linked use");
+      if (row.tag === TAGS.binding && row.parentId !== ROOT_ID && parent !== TAGS.region)
+        reject(row.id, "a binding belongs to the document root or a region");
+      if (row.tag === TAGS.use) this.regionOf(row);
+    }
+  }
+
+  regionOf(use: TableNode): TableNode {
+    const region = this.table.get(prop(use, "region"));
+    return region?.tag === TAGS.region
+      ? region
+      : reject(use.id, `linked use refers to missing region "${prop(use, "region")}"`);
+  }
+
+  scope(id: string): ScopeRows {
+    const known = this.scopes.get(id);
+    if (known !== undefined) return known;
+    const variables: TableNode[] = [];
+    const uses: TableNode[] = [];
+    const elements = new Set<string>();
+    const visit = (row: TableNode): void => {
+      if (row.tag === TAGS.variable) variables.push(row);
+      else if (row.tag === TAGS.use) uses.push(row);
+      else {
+        const address = publicId(row);
+        if (address !== undefined) elements.add(address);
+        for (const child of children(this.table, row.id)) visit(child);
+      }
+    };
+    const owner = this.table.get(id);
+    if (owner === undefined) reject(id, "unknown scope");
+    const own = children(this.table, id);
+    const answers = own.filter(({ tag }) => tag === TAGS.answer);
+    if (id === ROOT_ID) visit(owner);
+    else {
+      visit(this.regionOf(owner));
+      answers.forEach(visit);
+    }
+    const rows = {
+      id,
+      variables,
+      uses,
+      answers,
+      bindings: this.bound.filter((row) => elements.has(prop(row, "element"))),
+      connections: own.filter(({ tag }) => tag === TAGS.connection),
+    };
+    this.scopes.set(id, rows);
+    return rows;
+  }
+
+  /** Bindings whose element no longer exists have no effect. Undoing the deletion revives them. */
+  detachedBindings(): readonly TableNode[] {
+    return this.bound.filter((row) => this.element(prop(row, "element")) === undefined);
+  }
+
+  element(id: string): TableNode | undefined {
+    const root = this.table.get(ROOT_ID);
+    return root?.rootId === id ? root : this.table.get(id);
+  }
+
+  contributions(id: string, active: readonly string[] = []): readonly Contribution[] {
+    const known = this.contributed.get(id);
+    if (known !== undefined) return known;
+    if (active.includes(id)) reject(id, "a region cannot contain a linked use of itself");
+    const scope = this.scope(id);
+    const out: Contribution[] = scope.variables.flatMap((row) => this.own(row, {}, false));
+    for (const row of scope.bindings) {
+      const target = this.element(prop(row, "element"));
+      const property = prop(row, "property");
+      if (target === undefined) continue;
+      const contract = hostContract(this.host, target.tag, property);
+      if (contract === undefined)
+        reject(row.id, `<${target.tag}> has no property "${property}"`, pathOf(row));
+      if (target.props[property] !== undefined)
+        reject(row.id, `"${property}" is bound but "${target.id}" also stores a value`);
+      const required = this.host.components[target.tag]?.props.required ?? [];
+      out.push(...this.own(row, contract, !required.includes(property)));
+    }
+    const targets = new Map<string, string>();
+    for (const row of scope.bindings) {
+      const key = JSON.stringify([row.props["element"], row.props["property"]]);
+      const previous = targets.get(key);
+      if (previous !== undefined) reject([previous, row.id], "the same property is bound twice");
+      targets.set(key, row.id);
+    }
+    for (const use of scope.uses) {
+      const inner = this.contributions(use.id, [...active, id]);
+      for (const connection of this.scope(use.id).connections)
+        out.push(...inner.flatMap((item) => reroot(item, connection, use.id)));
+    }
+    this.contributed.set(id, out);
+    return out;
+  }
+
+  /** Host facts, an authored contract and a plain type merge like facts from separate uses. */
+  private own(row: TableNode, host: JsonObject, optional: boolean): Contribution[] {
+    const path = pathOf(row);
+    const { type, contract } = row.props;
+    const content = type === "content";
+    if (content && row.tag === TAGS.binding)
+      reject(row.id, "a property cannot hold document content", path);
+    const parts = [
+      host,
+      ...(isJsonObject(contract) ? [contract] : []),
+      ...(type === undefined || content ? [] : [{ type }]),
+    ];
+    return parts.map((facts) => ({ path, at: row.id, content, optional, facts }));
+  }
+}
+
+/** Express an inner contribution at the outer path its connection names. */
+function reroot(item: Contribution, connection: TableNode, use: string): Contribution[] {
+  const from = pathOf(connection);
+  const to = pathOf(connection, "to");
+  const at = `${use}/${item.at}`;
+  if (within(item.path, from)) return [{ ...item, at, path: to + item.path.slice(from.length) }];
+  if (!within(from, item.path)) return [];
+  const member = from
+    .slice(item.path.length + 1)
+    .split(".")
+    .flatMap((name) => ["properties", name]);
+  const facts = getAtPath(item.facts, member);
+  return isJsonObject(facts) ? [{ ...item, at, path: to, facts }] : [];
+}
+
+export function hasType(facts: JsonObject): boolean {
+  return ["type", "enum", "const", "oneOf", "anyOf", "properties", "$ref"].some(
+    (key) => facts[key] !== undefined,
+  );
+}

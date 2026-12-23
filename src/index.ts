@@ -248,3 +248,12 @@ export type { ActionChecks, ActionStep, SemanticPlan } from "./composition/actio
 export { planCompositionRename } from "./composition/rename.ts";
 export { compositionReviewKey, resolveCompositionPath } from "./composition/identity.ts";
 export type { CompositionPath } from "./composition/identity.ts";
+
+export { defineTemplateSchema, TemplateError } from "./template/format.ts";
+export type { TemplateDiagnostic, TemplateSchema } from "./template/format.ts";
+export { projectTemplate } from "./template/project.ts";
+export type { TemplateInput, TemplateProjection, TemplateScope } from "./template/project.ts";
+export { TemplateAuthor } from "./template/author.ts";
+export type { TextRange, VariableUse } from "./template/author.ts";
+export { editsOnlyAnswers, previewTemplateImpact, templateValidator } from "./template/review.ts";
+export type { TemplateImpact } from "./template/review.ts";

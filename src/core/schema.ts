@@ -53,6 +53,8 @@ export interface ComponentSchema {
   readonly properties: Readonly<Record<string, PropertySchema>>;
   /** SPEC 13: a node of this tag is a visibility region owned by this string property. */
   readonly regionOwnerProp?: string;
+  /** Instances of this tag supply a property of another node, which may then omit it. */
+  readonly suppliesProperty?: { readonly node: string; readonly property: string };
 }
 
 export interface SchemaProfile {

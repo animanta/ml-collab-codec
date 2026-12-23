@@ -17,7 +17,7 @@ const TOP_KEYS = new Set([
   "$defs",
   "components",
 ]);
-const COMPONENT_KEYS = new Set(["identity", "content", "props", "regionOwner"]);
+const COMPONENT_KEYS = new Set(["identity", "content", "props", "regionOwner", "suppliesProperty"]);
 
 function text(value: unknown, path: string, out: Diagnostic[]): string {
   if (typeof value === "string" && value.length > 0 && value.length <= 200) return value;
@@ -64,6 +64,31 @@ function content(
   return { mode, allowedTags: allowed as string[] };
 }
 
+function suppliedAddress(
+  raw: unknown,
+  props: ComponentSchema["props"],
+  path: string,
+  out: Diagnostic[],
+): ComponentSchema["suppliesProperty"] {
+  if (raw === undefined) return undefined;
+  const { node, property, ...extra } = isRecord(raw) ? raw : {};
+  if (
+    typeof node === "string" &&
+    typeof property === "string" &&
+    Object.keys(extra).length === 0 &&
+    [node, property].every((name) => props.properties?.[name]?.type === "string")
+  )
+    return { node, property };
+  out.push(
+    diag(
+      "invalidSchema",
+      `${path}.suppliesProperty`,
+      "suppliesProperty must name two declared string properties: node and property",
+    ),
+  );
+  return undefined;
+}
+
 function component(
   tag: string,
   raw: unknown,
@@ -98,6 +123,7 @@ function component(
         "regionOwner must name a declared string property",
       ),
     );
+  const supplies = suppliedAddress(record["suppliesProperty"], props, path, out);
   return {
     tag,
     identity: identity === "stable" ? "stable" : "none",
@@ -105,6 +131,7 @@ function component(
     props,
     properties: props.properties ?? {},
     ...(typeof owner === "string" ? { regionOwnerProp: owner } : {}),
+    ...(supplies === undefined ? {} : { suppliesProperty: supplies }),
   };
 }
 

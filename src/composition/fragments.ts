@@ -67,7 +67,8 @@ export function validateFragmentBindings(
   }
 }
 
-function visitProps(
+/** Rewrite every declared reference role in a node's props. */
+export function mapReferenceRoles(
   node: ComponentNode,
   schema: SchemaProfile,
   map: (role: "definition" | "reference", value: string) => string,
@@ -127,7 +128,7 @@ export function copyCompositionFragment(
   const collect = (items: readonly ContentItem[]): void => {
     for (const item of items) {
       if (typeof item === "string") continue;
-      visitProps(item, schema, (role, key) => {
+      mapReferenceRoles(item, schema, (role, key) => {
         if (role === "definition") {
           if (keys.has(key)) fail(key, "duplicate definition key in fragment");
           keys.set(key, fresh());
@@ -144,7 +145,7 @@ export function copyCompositionFragment(
         : {
             tag: item.tag,
             ...(item.id === undefined ? {} : { id: fresh() }),
-            props: visitProps(item, schema, (_role, key) => keys.get(key) ?? key),
+            props: mapReferenceRoles(item, schema, (_role, key) => keys.get(key) ?? key),
             content: copy(item.content ?? []),
           },
     );

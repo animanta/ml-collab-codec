@@ -6,6 +6,8 @@ import { getComponentSchema, propertyAtPath } from "./schema.ts";
 import { type Diagnostic, diag, duplicateDefinition } from "./diagnostics.ts";
 import { normalizeComponentProps } from "./normalize.ts";
 import { normalizeDocument } from "./document-check.ts";
+import { publicId, suppliedAddress, suppliedByTable } from "./supplied.ts";
+import type { SuppliedProperties } from "./supplied.ts";
 import type { Table, TableNode } from "./table.ts";
 import { fromTable, ROOT_ID, TEXT_TAG, textOf } from "./table.ts";
 
@@ -154,7 +156,39 @@ function checkChildren(
   }
 }
 
-function checkRow(table: Table, profile: SchemaProfile, row: TableNode, out: Diagnostic[]): void {
+/** Rows whose property obligations change when a node supplying them is edited, added or removed. */
+function suppliedRows(
+  changes: readonly Change[],
+  profile: SchemaProfile,
+  tables: readonly Table[],
+): Set<string> {
+  const targets = new Set<string>();
+  for (const change of changes) {
+    const ids =
+      change.kind === "nodeInsert" || change.kind === "nodeDelete"
+        ? subtreeIds(change.subtree)
+        : "node" in change
+          ? [change.node]
+          : [];
+    for (const id of ids)
+      for (const table of tables) {
+        const row = table.get(id);
+        const address =
+          row === undefined ? undefined : suppliedAddress(profile, row.tag, row.props);
+        if (address !== undefined)
+          targets.add(address.node === table.get(ROOT_ID)?.rootId ? ROOT_ID : address.node);
+      }
+  }
+  return targets;
+}
+
+function checkRow(
+  table: Table,
+  profile: SchemaProfile,
+  row: TableNode,
+  supplied: () => SuppliedProperties,
+  out: Diagnostic[],
+): void {
   if (row.tag === TEXT_TAG) return;
   const component = getComponentSchema(profile, row.tag);
   if (row.id === ROOT_ID && row.tag !== profile.rootTag)
@@ -163,7 +197,13 @@ function checkRow(table: Table, profile: SchemaProfile, row: TableNode, out: Dia
     out.push(diag("unknownTag", row.id, `unknown component <${row.tag}>`));
   if (component?.identity === "stable" && row.id !== ROOT_ID && !row.persisted)
     out.push(diag("missingRequired", row.id, `<${row.tag}> requires a persistent id`));
-  out.push(...normalizeComponentProps(profile, row.tag, row.props, `${row.id}.props`).diagnostics);
+  const check = (absent?: ReadonlySet<string>): readonly Diagnostic[] =>
+    normalizeComponentProps(profile, row.tag, row.props, `${row.id}.props`, absent).diagnostics;
+  let issues = check();
+  // Only a missing value can be excused, so ordinary edits never scan for supplying nodes.
+  if (issues.some(({ code }) => code === "missingRequired"))
+    issues = check(supplied().get(publicId(row) ?? ""));
+  out.push(...issues);
   checkChildren(table, row, component, out);
 }
 
@@ -181,11 +221,15 @@ export function incrementalIssues(
   changes: readonly Change[],
 ): Diagnostic[] {
   const out: Diagnostic[] = [];
-  for (const id of affectedRows(changes, candidate)) {
+  let known: SuppliedProperties | undefined;
+  const supplied = (): SuppliedProperties => (known ??= suppliedByTable(candidate, profile));
+  const rows = affectedRows(changes, candidate);
+  for (const id of suppliedRows(changes, profile, [before, candidate])) rows.add(id);
+  for (const id of rows) {
     const row = candidate.get(id);
     if (row !== undefined) {
       const issues: Diagnostic[] = [];
-      checkRow(candidate, profile, row, issues);
+      checkRow(candidate, profile, row, supplied, issues);
       out.push(...issues.map((issue) => ({ ...issue, nodeId: row.id })));
     }
   }

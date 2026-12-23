@@ -1082,6 +1082,15 @@ conversion requires separate authorization and guarded validation of the
 affected structure, template and bindings. Recheck after each accepted change.
 External job execution and fallback policy belong to the host.
 
+### Native variables and linked uses
+
+[Template variables](template-variables.md) defines the stored elements and the
+rules for types, answers, connections, property bindings and removal. A
+component may declare `suppliesProperty`. While an instance exists, the node it
+names may omit the property it names, even a required one. Every other
+requirement of the host schema stands, and a projection must satisfy the
+unchanged host schema. Missing answers make a projection incomplete, not invalid.
+
 ### Persistent semantics and guarded edits
 
 The host registers native semantic elements and candidate validation. Persist

@@ -21,6 +21,13 @@ import {
   resolveCompositionPath,
   submitSemanticPlan,
   toTable,
+  ChangeBuilder,
+  TemplateAuthor,
+  TemplateError,
+  defineTemplateSchema,
+  previewTemplateImpact,
+  projectTemplate,
+  validateTable,
 } from "../../src/index.ts";
 import type {
   ActionChecks,
@@ -36,6 +43,14 @@ import type {
   GuardedAction,
   ProjectedBinding,
   SemanticPlan,
+  TemplateDiagnostic,
+  TemplateImpact,
+  TemplateInput,
+  TemplateProjection,
+  TemplateSchema,
+  TemplateScope,
+  TextRange,
+  VariableUse,
 } from "../../src/index.ts";
 
 test("Public composition types carry explicit paths, owners and guarded effects", () => {
@@ -110,4 +125,98 @@ test("Public composition types carry explicit paths, owners and guarded effects"
   const decision = authority.submit(request, { actor: "alice" });
   expect(decision).toMatchObject({ receipt: { outcome: "rejected", reason: "not authorized" } });
   expect(planCompositionRename(table, "d", "form", "item", "name", checks).effects).toHaveLength(1);
+});
+
+test("Public template types describe inputs, linked uses and diagnostics", () => {
+  const host = {
+    id: "note",
+    version: "1",
+    rootTag: "note",
+    components: {
+      note: { identity: "stable", props: { type: "object" }, content: { mode: "mixed" } },
+    },
+  } as const;
+  const schema: TemplateSchema = defineTemplateSchema(host);
+  const parsed = parseDocument('<note id="n">Hello Ada</note>', schema.stored);
+  if (!parsed.ok) throw new Error(JSON.stringify(parsed.diagnostics));
+  const table = toTable(parsed.value, createAllocator());
+  const builder = new ChangeBuilder(table, { replica: "r", seq: 1 });
+  const author = new TemplateAuthor(builder, schema, createAllocator("n"));
+  const range: TextRange = { run: table.get(ROOT_ID)?.children[0] ?? "", from: 6, to: 9 };
+  const use: VariableUse = { path: "name", type: "string", contract: { minLength: 1 } };
+  const variable = author.markText(range, use);
+  author.insertUse(ROOT_ID, 1, author.nameRegion(variable, variable));
+  const marked = builder.current();
+  const projection: TemplateProjection = projectTemplate(marked, schema);
+  const scope: TemplateScope | undefined = projection.scopes[0];
+  const input: TemplateInput | undefined = scope?.inputs[0];
+  expect(input).toMatchObject({ path: "name", state: "answered", value: "Ada" });
+  const impact: readonly TemplateImpact[] = previewTemplateImpact(marked, marked, schema);
+  expect(impact.map(({ change }) => change)).toEqual(["unchanged"]);
+  expect(() =>
+    defineTemplateSchema({
+      ...host,
+      components: { ...host.components, templateUse: host.components.note },
+    }),
+  ).toThrow("reserved");
+  builder.set(variable, "path", "not a path");
+  try {
+    projectTemplate(builder.current(), schema);
+    throw new Error("expected a template error");
+  } catch (error) {
+    if (!(error instanceof TemplateError)) throw error;
+    const [diagnostic]: readonly TemplateDiagnostic[] = error.diagnostics;
+    expect(diagnostic?.at).toBe(variable);
+  }
+});
+
+test("A component can supply another node's required property without template tags", () => {
+  const text = { type: "string" } as const;
+  const profile = (supplies: { node: string; property: string }) =>
+    defineDocumentSchema({
+      id: "supply",
+      version: "1",
+      rootTag: "doc",
+      components: {
+        doc: {
+          identity: "stable",
+          props: { type: "object", properties: { title: text }, required: ["title"] },
+          content: { mode: "element" },
+        },
+        source: {
+          identity: "stable",
+          props: { type: "object", properties: { of: text, name: text } },
+          content: { mode: "none" },
+          suppliesProperty: supplies,
+        },
+      },
+    });
+  expect(() => profile({ node: "of", property: "other" })).toThrow(
+    "two declared string properties",
+  );
+  const schema = profile({ node: "of", property: "name" });
+  expect(parseDocument('<doc id="d" />', schema).ok).toBe(false);
+  expect(parseDocument('<doc id="d"><source id="s" of="d" name="x" /></doc>', schema).ok).toBe(
+    false,
+  );
+  const parsed = parseDocument('<doc id="d"><source id="s" of="d" name="title" /></doc>', schema);
+  if (!parsed.ok) throw new Error(JSON.stringify(parsed.diagnostics));
+  const table = toTable(parsed.value, createAllocator());
+  expect(validateTable(table, schema)).toEqual([]);
+  const authority = Authority.create("doc", "epoch", table, { schema });
+  const client = new Client({
+    ...authority.scope(),
+    actor: "alice",
+    allocator: SequenceAllocator.ephemeral("alice"),
+    table,
+    revision: 0,
+  });
+  // Removing the supplier restores the root's own obligation.
+  client.transact((builder) => builder.deleteNode("s"));
+  const request = client.nextRequest();
+  if (request === undefined) throw new Error("expected request");
+  const decision = authority.submit(request, { actor: "alice" });
+  if (decision.kind !== "decided") throw new Error(decision.reason);
+  expect(decision.receipt.outcome).toBe("rejected");
+  expect(decision.receipt.reason).toContain('"title" is required');
 });

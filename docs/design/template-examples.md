@@ -78,10 +78,10 @@ The behavior above and the [acceptance scenarios](../acceptance.md#document-deri
 constrain the following open choices. Record each resolution and its reason
 in the owning contract before coding the dependent behavior.
 
-| Open choice                                            | Check before settling it                                                                                       | Issue    |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- | -------- |
-| Type inference, answer location and property binding   | T01 in both orders, including a property on a childless element. Preserve ordinary schema validation.          | #80      |
-| Removing a source or the last use                      | T02–T03. Explain surviving links and answers before accepting deletion.                                        | #80, #83 |
-| Representing unresolved bindings during conversion     | T05–T06. Preserve owner identity through repair, conversion and undo.                                          | #81, #86 |
-| Owner lookup, revision advancement and offline content | T02. Distinguish permission to use structure from access to live answers. Preserve specialization constraints. | #79, #89 |
-| Expression operations, decimal precision and rounding  | T04. Specify the supported set and diagnostics before treating a computed total as coverage.                   | #75, #85 |
+| Open choice                                                                                                    | Check before settling it                                                                                       | Issue    |
+| -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | -------- |
+| Type inference, answer location and property binding                                                           | Settled by T01 in both orders. See the [format decisions](../template-variables.md#format-decisions).          | #80      |
+| Removing or copying a source (removal of the last use is [settled](../template-variables.md#format-decisions)) | T02–T03. Explain surviving links and answers before accepting deletion.                                        | #80, #83 |
+| Representing unresolved bindings during conversion                                                             | T05–T06. Preserve owner identity through repair, conversion and undo.                                          | #81, #86 |
+| Owner lookup, revision advancement and offline content                                                         | T02. Distinguish permission to use structure from access to live answers. Preserve specialization constraints. | #79, #89 |
+| Expression operations, decimal precision and rounding                                                          | T04. Specify the supported set and diagnostics before treating a computed total as coverage.                   | #75, #85 |

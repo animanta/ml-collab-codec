@@ -46,11 +46,13 @@ function normalizeObject(
   path: string,
   depth: number,
   walk: Walk,
+  supplied?: ReadonlySet<string>,
 ): JsonObject {
   const out: Record<string, JsonValue> = {};
   const declared = schema.properties ?? {};
   for (const [name, property] of Object.entries(declared)) {
     const raw = Object.hasOwn(value, name) ? value[name] : undefined;
+    if (raw == null && supplied?.has(name) === true) continue;
     const result = normalizeMember(
       name,
       property,
@@ -147,15 +149,25 @@ interface NormalizeResult {
 
 /**
  * Normalize a component's properties to their effective value, then check the
- * result against the component's standard JSON Schema.
+ * result against the component's standard JSON Schema. A `supplied` property
+ * may be absent: neither its requirement nor its default applies here.
  */
 export function normalizeComponentProps(
   profile: SchemaProfile,
   tag: string,
   raw: unknown,
   path: string,
+  supplied?: ReadonlySet<string>,
 ): NormalizeResult {
-  return normalizeProjectedComponentProps(profile, tag, raw, path);
+  return normalizeProjectedComponentProps(
+    profile,
+    tag,
+    raw,
+    path,
+    undefined,
+    standardDiagnostics,
+    supplied,
+  );
 }
 
 /** Project effective values before running schema assertions on the resulting object. */
@@ -170,6 +182,7 @@ export function normalizeProjectedComponentProps(
     value: JsonObject,
     path: string,
   ) => Diagnostic[] = standardDiagnostics,
+  supplied?: ReadonlySet<string>,
 ): NormalizeResult {
   const component = Object.hasOwn(profile.components, tag) ? profile.components[tag] : undefined;
   const walk: Walk = newWalk();
@@ -181,13 +194,17 @@ export function normalizeProjectedComponentProps(
   }
   if (!isObject(raw))
     return { value: {}, diagnostics: [diag("invalidValue", path, "props must be an object")] };
-  const normalized = normalizeObject(component.props, raw, path, 0, walk);
+  const normalized = normalizeObject(component.props, raw, path, 0, walk, supplied);
   const value = project?.(normalized) ?? normalized;
   const standard = profile.standardProps[tag];
   const assertions = standard === undefined ? [] : assert(standard, value, path);
   // A value dropped for a structural problem is already diagnosed at its path; the remaining
   // assertion failures elsewhere are reported too, so one error never hides another.
+  const awaited = (d: Diagnostic): boolean =>
+    d.code === "missingRequired" &&
+    [...(supplied ?? [])].some((name) => d.path === `${path}.${name}` && raw[name] == null);
   const covered = (d: Diagnostic): boolean =>
+    awaited(d) ||
     walk.diagnostics.some(
       (w) =>
         d.path === w.path || d.path.startsWith(`${w.path}.`) || d.path.startsWith(`${w.path}[`),

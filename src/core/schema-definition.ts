@@ -55,6 +55,11 @@ export interface ComponentDefinition {
   readonly props: JsonSchema;
   /** A string property whose value names the principal owning this visibility region. */
   readonly regionOwner?: string;
+  /**
+   * String properties naming a node ID and one of its properties. While an instance
+   * exists, the named node may omit that property: its value is supplied elsewhere.
+   */
+  readonly suppliesProperty?: { readonly node: string; readonly property: string };
 }
 
 /**

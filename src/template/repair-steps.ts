@@ -1,19 +1,18 @@
 import { publicId } from "../core/supplied.ts";
 import { TEXT_TAG, children } from "../core/table.ts";
 import type { Table, TableNode } from "../core/table.ts";
-import type { ContentItem, JsonObject, JsonValue } from "../core/types.ts";
+import type { ContentItem } from "../core/types.ts";
 import { readPath } from "./paths.ts";
 import type { Edit } from "./edits.ts";
-import { brokenKey } from "./match-keys.ts";
 import { shown } from "./shown.ts";
-import type { Explainer } from "./explain.ts";
+import type { Explainer, Explanation } from "./explain.ts";
 import { TAGS, isTemplateTag } from "./format.ts";
-import type { TemplateMatch } from "./match-types.ts";
+import { alone, requirementsOf } from "./insertion.ts";
 import { readRoles } from "./match-properties.ts";
-import type { Fact } from "./match-properties.ts";
 import type { RepairStep } from "./repair-types.ts";
 import { isolation } from "./isolation.ts";
 import { prop } from "./rows.ts";
+import { decide } from "./rules.ts";
 import { describe, pieceAt } from "./text-edges.ts";
 import type { Element, Sequence } from "./units.ts";
 
@@ -28,7 +27,8 @@ export function joinEdits(edits: readonly Edit[]): Edit[] {
       last?.change === "wording" &&
       edit.change === "wording" &&
       last.sequence === edit.sequence &&
-      last.part === edit.part
+      last.part === edit.part &&
+      last.item === edit.item
         ? last.sequence.units.slice(last.to, edit.from)
         : undefined;
     const joins = between?.every((unit) => typeof unit === "string" && /\s/u.test(unit)) ?? false;
@@ -40,23 +40,6 @@ export function joinEdits(edits: readonly Edit[]): Edit[] {
     }
   }
   return out;
-}
-
-/** The inputs that a missing element needs. */
-function inputsOf(element: Element): string[] {
-  const own = [...element.bound.values()]
-    .filter(({ open, optional }) => open && !optional)
-    .map(({ path }) => path);
-  const inner = element.content.units.flatMap((unit) =>
-    typeof unit === "string"
-      ? []
-      : unit.kind === "hole"
-        ? [unit.path]
-        : unit.kind === "element"
-          ? inputsOf(unit)
-          : [],
-  );
-  return [...new Set([...own, ...inner])];
 }
 
 /** Elements and relationships that would be lost with a removed element. */
@@ -95,52 +78,71 @@ function lost(table: Table, root: string, { host }: Explainer): Blocker | undefi
     : undefined;
 }
 
+/** An input that a step has to write, and what is known about it. */
+interface Needed {
+  /** The whole path, with the collection in front of a field of an item. */
+  readonly name: string;
+  readonly blocker?: Blocker;
+  /** Neither the content nor an existing variable supplies it. */
+  readonly open: boolean;
+}
+
 /** Describes the edits of one alignment for a person who decides about each of them. */
 export class StepWriter {
   constructor(
     private readonly explainer: Explainer,
-    private readonly match: TemplateMatch,
+    private readonly explained: Pick<Explanation, "scopes" | "broken">,
   ) {}
 
-  steps(edits: readonly Edit[], facts: readonly Fact[]): RepairStep[] {
+  steps(edits: readonly Edit[]): RepairStep[] {
     const steps = edits.map((edit, index) => this.step(edit, String(index + 1)));
-    const broken = brokenKey(facts.flatMap((fact) => (fact.kind === "key" ? [fact] : [])));
+    const { broken } = this.explained;
     if (broken === undefined) return steps;
     const { site, place, message, source } = broken;
     const target = place.sequence.units[place.at];
     const at = typeof target === "object" && target.kind === "element" ? target.row.id : source.key;
-    const base = this.base({ change: "property", site, sequence: place.sequence, from: place.at });
+    const base = this.base({ site, sequence: place.sequence, from: place.at });
     const id = String(steps.length + 1);
     return [...steps, { ...base, id, kind: "reference", message, blocker: { at: [at], message } }];
   }
 
-  private base({ site, sequence, from }: Pick<Edit, "change" | "site" | "sequence" | "from">) {
+  private base({ site, sequence, from, item }: Pick<Edit, "site" | "sequence" | "from" | "item">) {
     const at = this.explainer.places.before(sequence, from);
-    return { template: site, at, parts: [], removes: [], adds: [], needs: [] };
+    const index = item === undefined ? undefined : this.explained.scopes.view(item)?.index;
+    return {
+      template: site,
+      at,
+      parts: [],
+      removes: [],
+      adds: [],
+      needs: [],
+      ...(index === undefined ? {} : { item: index }),
+    };
   }
 
   private step(edit: Edit, id: string): RepairStep {
-    const { change, sequence, from, to, text, path, element } = edit;
+    const { change, sequence, from, to, text, path, element, insert } = edit;
     const base = { ...this.base(edit), id, kind: change };
     if (edit.property !== undefined && element !== undefined)
       return this.property(base, edit, edit.property, element);
-    const removes = shown(sequence, from, to);
+    const content = insert?.content ?? (element && alone(sequence, element));
     const adds: ContentItem[] =
-      element !== undefined
-        ? shown({ ...sequence, units: [element] })
+      content !== undefined
+        ? shown(content)
         : path !== undefined
-          ? [this.value(path)]
+          ? [{ tag: TAGS.variable, props: { path }, content: [] }]
           : text
             ? [text]
             : [];
-    const inputs = path !== undefined ? [path] : element === undefined ? [] : inputsOf(element);
-    const blocker = this.blocker(edit) ?? this.unavailable(edit.site, inputs);
+    const needed = this.needed(edit, content);
+    const blocker =
+      this.blocker(edit) ?? needed.find((input) => input.blocker !== undefined)?.blocker;
     return {
       ...base,
       parts: this.explainer.places.parts(sequence, from, to),
-      removes,
+      removes: shown(sequence, from, to),
       adds,
-      needs: this.needs(inputs),
+      needs: names(needed),
       message: message(edit, sequence),
       ...(blocker === undefined ? {} : { blocker }),
     };
@@ -149,11 +151,15 @@ export class StepWriter {
   private property(
     base: Omit<RepairStep, "message">,
     edit: Edit,
-    { name, link, role, message, expected, path }: NonNullable<Edit["property"]>,
+    { name, link, role, message, expected, path, instance }: NonNullable<Edit["property"]>,
     element: Element,
   ): RepairStep {
     const before = link === undefined ? element.props[name] : link.value;
-    const known = path === undefined ? expected : readPath(this.match.values, path);
+    const known =
+      path === undefined
+        ? expected
+        : readPath(this.explained.scopes.view(edit.item, instance)?.values ?? {}, path);
+    const needed = this.needed(edit, undefined);
     const blocker: Blocker | undefined =
       edit.locked !== undefined
         ? locked(edit.locked)
@@ -161,7 +167,7 @@ export class StepWriter {
           ? { at: [link.row.id], message: `${link.path} supplies this property` }
           : role === true
             ? { at: [element.row.id], message: "this property names or refers to an element" }
-            : undefined;
+            : needed.find((input) => input.blocker !== undefined)?.blocker;
     return {
       ...base,
       property: {
@@ -170,27 +176,54 @@ export class StepWriter {
         ...(before === undefined ? {} : { before }),
         ...(known === undefined ? {} : { after: known }),
       },
-      needs: path === undefined ? [] : this.needs([path]),
+      needs: names(needed),
       message,
       ...(blocker === undefined ? {} : { blocker }),
     };
   }
 
-  private value(path: string): ContentItem {
-    const props: JsonObject = { path };
-    return { tag: TAGS.variable, props, content: [] };
+  /** The inputs of new content, and those that decide which of its parts are shown. */
+  private needed({ site, path, instance = [], rule, item }: Edit, content?: Sequence): Needed[] {
+    const { scopes } = this.explained;
+    if (content === undefined)
+      return path === undefined
+        ? []
+        : [this.input({ site, path, instance, ...(rule && { rule }) }, item)];
+    const known = scopes.known(item);
+    const { inputs, waiting } = requirementsOf(this.explainer.pattern, content, (condition) =>
+      decide(condition, known),
+    );
+    return [
+      ...inputs.map((input) => this.input(input, item)),
+      ...waiting.flatMap((target): Needed[] => {
+        if (target.kind === "input")
+          return [this.input({ site, path: target.path, instance: target.instance }, item)];
+        if (target.kind !== "document") return [];
+        const message = `whether a part of this is shown depends on ${target.path}`;
+        return [{ name: target.path, open: false, blocker: { at: [site], message } }];
+      }),
+    ];
   }
 
-  private known(path: string): JsonValue | undefined {
-    return readPath(this.match.values, path);
-  }
-
-  private needs(paths: readonly string[]): string[] {
-    return paths.filter((path) => this.known(path) === undefined && !this.connected(path));
-  }
-
-  private connected(path: string): boolean {
-    return this.match.inputs.some((input) => input.path === path && input.variables.length > 0);
+  private input(
+    { site, path, instance, rule }: ReturnType<typeof requirementsOf>["inputs"][number],
+    item: Edit["item"],
+  ): Needed {
+    const view = this.explained.scopes.view(item, instance);
+    const block = (message: string): Needed => ({
+      name: `${view?.prefix ?? ""}${path}`,
+      open: false,
+      blocker: { at: [site], message: `${path}: ${message}` },
+    });
+    if (view === undefined) return block("the template itself leaves this input open");
+    // Document content has no single value that a caller could supply.
+    if (this.explainer.pattern.scope(instance).model.content.has(path))
+      return block("write this content first");
+    const known = readPath(view.values, path) !== undefined;
+    if (rule !== undefined && !known)
+      return block("the template computes this from values that are not known");
+    const variable = view.inputs.some((input) => input.path === path && input.variables.length > 0);
+    return { name: view.prefix + path, open: !known && !variable };
   }
 
   private blocker({ change, locked: site, sequence, from }: Edit): Blocker | undefined {
@@ -215,15 +248,11 @@ export class StepWriter {
     if (site === undefined) return undefined;
     return pieceAt(sequence, from)?.repeated === undefined ? locked(site) : repeated(site);
   }
-
-  /** Document content has no single value that a caller could supply. */
-  private unavailable(site: string, inputs: readonly string[]): Blocker | undefined {
-    const content = inputs.find((path) => this.explainer.pattern.top.model.content.has(path));
-    return content === undefined
-      ? undefined
-      : { at: [site], message: `${content}: write this content first` };
-  }
 }
+
+const names = (needed: readonly Needed[]): string[] => [
+  ...new Set(needed.flatMap(({ name, open }) => (open ? [name] : []))),
+];
 
 const locked = (site: string): Blocker => ({
   at: [site],
@@ -232,14 +261,20 @@ const locked = (site: string): Blocker => ({
 
 const repeated = (site: string): Blocker => ({
   at: [site],
-  message: "repeated content is not repaired yet",
+  message: "one stored row shows this in every item, so it cannot be edited here",
 });
 
-function message({ change, from, to, text, path, element }: Edit, sequence: Sequence): string {
+function message(
+  { change, from, to, text, path, element, insert }: Edit,
+  sequence: Sequence,
+): string {
   const found = describe(sequence, from, to);
   switch (change) {
     case "missing":
-      return `add the missing <${element?.row.tag ?? ""}>`;
+      if (insert === undefined) return `add the missing <${element?.row.tag ?? ""}>`;
+      return insert.over === undefined
+        ? "add the part that the template shows here"
+        : `add the row of ${insert.over} that another place shows`;
     case "extra":
       return `remove ${found}, which the template has no place for`;
     case "value":

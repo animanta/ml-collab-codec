@@ -2,7 +2,7 @@ import { readPath, segments } from "./paths.ts";
 import type { JsonObject, JsonValue } from "../core/types.ts";
 import { assign } from "./answers.ts";
 import { canShowNothing } from "./followers.ts";
-import type { Branch, Chosen, Fact, KeyPair, Taken } from "./match-properties.ts";
+import type { Branch, Chosen, Fact, KeyPair, Mark, Taken } from "./match-properties.ts";
 import type { Pattern, PatternScope } from "./pattern.ts";
 import { computed, decide, implied } from "./rules.ts";
 import type { Fields, Known } from "./rules.ts";
@@ -15,6 +15,8 @@ export interface Group {
   readonly around?: Group;
   /** The item that stands for this one in the template. */
   readonly probe?: string;
+  /** Where the comparison began the item. */
+  readonly mark?: Mark;
   readonly taken: Taken[];
   readonly branches: Branch[];
   readonly chosen: Chosen[];
@@ -94,7 +96,7 @@ export function groupFacts(pattern: Pattern, facts: readonly Fact[]): Group {
         const { item, instance } = fact.unit;
         const range = { sequence: fact.sequence, from: fact.at, to: fact.at };
         const scope = pattern.scope([...instance, item]);
-        group = empty(scope, { around: group, probe: item, range });
+        group = empty(scope, { around: group, probe: item, mark: fact, range });
         break;
       }
       case "itemEnd": {

@@ -9,6 +9,8 @@ import {
   matchTemplates,
   parseDocument,
   projectTemplate,
+  proposeRepairs,
+  repairMatch,
   toTable,
 } from "ml-collab-codec";
 import { component, object, value } from "./lib/composition.mjs";
@@ -98,4 +100,24 @@ const renamed = stage(accepted, (builder) =>
 );
 assert.equal(review.instance[0], copy);
 assert.equal(JSON.stringify(projectTemplate(renamed, schema).root).split("Final review").length, 3);
+
+// Somebody forgot one delivery. The price table says which one, but not when it is due.
+const short = stage(written, (builder) => builder.deleteNode("y2"));
+const { repairs } = proposeRepairs(short, schema, [definition], { within: ROOT_ID });
+const [repair] = repairs;
+assert.equal(repairs.length, 1);
+assert.deepEqual(
+  repair.steps.map(({ kind, item, needs, at }) => ({ kind, item, needs, at })),
+  [{ kind: "missing", item: [0], needs: ["services.month"], at: { parent: "s1", index: 1 } }],
+);
+let result;
+const complete = stage(short, (builder) => {
+  result = repairMatch(builder, schema, newId, repair, { items: { 1: { month: "2027-05" } } });
+});
+assert.equal(result.matches[0].fit, "exact");
+const added = complete.get("s1").children.map((id) => complete.get(id).props);
+assert.deepEqual(added, [
+  { service: "Design", month: "2027-04" },
+  { service: "Review", month: "2027-05" },
+]);
 console.log("TEMPLATE_ROWS_OK");

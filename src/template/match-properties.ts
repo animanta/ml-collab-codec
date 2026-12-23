@@ -81,8 +81,11 @@ export interface PropertyDifference {
   readonly site: string;
   /** The value the template fixes. Without `path`, an absent value means no property. */
   readonly expected?: JsonValue;
-  /** The input whose value belongs here instead. */
+  /** The input whose value belongs here instead, and the scope of the template that owns it. */
   readonly path?: string;
+  readonly instance?: readonly string[];
+  /** How the template computes that input. */
+  readonly rule?: Rule;
   /** The existing variable that supplies the property now. */
   readonly link?: Link;
   /** The property names or refers to another element. */
@@ -125,7 +128,16 @@ export class PropertyMatcher {
         if ("message" in taken) {
           if (differ === undefined) return taken;
           const { site, message } = taken;
-          differ({ name, site, path: hole.path, message, ...(link === undefined ? {} : { link }) });
+          const { path, instance, rule } = hole;
+          differ({
+            name,
+            site,
+            path,
+            instance,
+            message,
+            ...(rule && { rule }),
+            ...(link && { link }),
+          });
           continue;
         }
         out = { fact: taken, previous: out };

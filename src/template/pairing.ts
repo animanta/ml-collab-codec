@@ -31,6 +31,8 @@ export interface Pairing {
   readonly problem?: string;
   /** Fields that decide the order of a place, for items that do not say them. */
   readonly unsorted: readonly { readonly item: number; readonly field: string }[];
+  /** The order in which the template would show all items in one place, when it is known. */
+  readonly order: (run: Run) => readonly number[] | undefined;
 }
 
 interface Feature {
@@ -68,7 +70,7 @@ function agreement(a: Features, b: Features): ItemEvidence[] | undefined {
   return shared;
 }
 
-interface Options {
+export interface PairingOptions {
   readonly values: Values;
   readonly budget: Budget;
   readonly definitions: JsonObject;
@@ -97,7 +99,7 @@ class Pairer {
 
   constructor(
     private readonly runs: readonly [Run, ...Run[]],
-    private readonly options: Options,
+    private readonly options: PairingOptions,
   ) {
     // A place without an order of its own shows the order that the collection stores.
     // One that shows every item comes before that.
@@ -140,6 +142,7 @@ class Pairer {
       ),
       ...(this.problem === undefined ? {} : { problem: this.problem }),
       unsorted: this.runs.flatMap((run) => this.unsorted(run)),
+      order: (run) => this.expected(run),
     };
   }
 
@@ -288,6 +291,6 @@ class Pairer {
 const isOrdered = ({ unit }: Run): boolean => unit.row.props["orderBy"] !== undefined;
 const isReversed = ({ unit }: Run): boolean => unit.row.props["descending"] === true;
 
-export function pairItems(runs: readonly [Run, ...Run[]], options: Options): Pairing {
+export function pairItems(runs: readonly [Run, ...Run[]], options: PairingOptions): Pairing {
   return new Pairer(runs, options).pair();
 }

@@ -1,114 +1,92 @@
 import type { SchemaProfile } from "../core/schema.ts";
 import { COST, fits, propertyEdit, tokenAt, weighElement } from "./edits.ts";
 import type { Edit, WordCounter } from "./edits.ts";
+import { PartAligner } from "./align-parts.ts";
+import { Frontier, Histories } from "./align-state.ts";
+import type { Alignment, Frame, State } from "./align-state.ts";
+import { followers } from "./followers.ts";
+import type { Lessons, SequenceNumbers } from "./lessons.ts";
 import { PropertyMatcher } from "./match-properties.ts";
+import { mark } from "./marks.ts";
 import type { Fact, Taken, Trail } from "./match-properties.ts";
 import type { Budget, Extent } from "./match-state.ts";
 import type { Pattern, PatternUnit } from "./pattern.ts";
 import { isEdge, linkAcross, lockAt, pieceAt, skipEmpty } from "./text-edges.ts";
-import type { Element, Hole, Sequence } from "./units.ts";
+import { emptyRuns } from "./insertion.ts";
+import type { Element, Hole, Repeat, Sequence } from "./units.ts";
+import type { PartWeights } from "./weights.ts";
 import { valueEnds } from "./value-ends.ts";
 
-interface Frame {
-  readonly template: Sequence;
-  readonly units: readonly PatternUnit[];
-  readonly next: number;
-  /** Code points already accounted for inside the next fixed text. */
-  readonly skip: number;
-  readonly source: Sequence;
-  readonly at: number;
-  readonly locked?: string;
-  readonly up?: Frame;
-}
-
-interface State {
-  readonly frame: Frame;
-  readonly trail: Trail | undefined;
-  readonly cost: number;
-  /** After an insertion nothing is removed at the same place, so every change has one order. */
-  readonly inserted: boolean;
-  /** What the inputs captured and which elements correspond. */
-  readonly found: string;
-}
-
-interface Alignment {
-  readonly end: number;
-  readonly cost: number;
-  readonly facts: readonly Fact[];
-}
-
 type Fixed = Extract<PatternUnit, { kind: "text" }>;
+
+interface AlignerOptions {
+  readonly budget: Budget;
+  readonly words: WordCounter;
+  readonly numbers: SequenceNumbers;
+  readonly tolerance: number;
+  readonly weights: PartWeights;
+}
 
 /**
  * Finds the cheapest changes that make content fit a template. States are visited in the order
  * of their cost, so the first complete alignment is a cheapest one.
  */
 export class Aligner {
-  private readonly queue: State[][] = [];
-  private readonly best = new Map<string, { cost: number; readonly found: Set<string> }>();
-  private readonly numbers = new Map<Sequence, number>();
+  private readonly frontier: Frontier;
+  private readonly histories = new Histories();
   private readonly properties: PropertyMatcher;
+  private readonly parts: PartAligner;
+  private readonly start: State;
 
   constructor(
     private readonly pattern: Pattern,
     host: SchemaProfile,
-    private readonly budget: Budget,
     private readonly extent: Extent,
-    private readonly limit: number,
-    private readonly words: WordCounter,
+    lessons: Lessons,
+    private readonly options: AlignerOptions,
   ) {
-    this.properties = new PropertyMatcher(pattern, host);
+    const { numbers, tolerance, weights } = options;
     const { sequence: source, from: at } = extent;
     const template = pattern.sequence;
+    this.properties = new PropertyMatcher(pattern, host);
+    this.frontier = new Frontier(numbers, tolerance, weights.reserve(template));
+    this.parts = new PartAligner(pattern, this.frontier, lessons, this.histories, weights);
     const units = pattern.units(template);
-    const frame: Frame = { template, units, next: 0, skip: 0, source, at };
-    this.push({ frame, trail: undefined, cost: 0, inserted: false, found: "" });
+    const frame: Frame = { template, units, next: 0, skip: 0, source, at, context: 0 };
+    this.start = {
+      frame,
+      trail: undefined,
+      cost: 0,
+      weight: weights.fixed,
+      inserted: false,
+      found: 0,
+    };
   }
 
-  /** Compare the root elements of two whole documents before their content. */
-  root(template: Element, source: Element): void {
-    const [state] = this.queue[0] ?? [];
-    this.queue.length = 0;
-    this.best.clear();
-    if (state === undefined) return;
+  /** Begin with the content, or with the root elements when these are two whole documents. */
+  begin(roots?: { readonly template: Element; readonly source: Element }): void {
     const place = { sequence: this.extent.sequence, at: 0 };
-    const compared = this.compare(state, template, source, place);
-    if (compared !== undefined) this.push({ ...state, ...compared });
+    const compared =
+      roots === undefined ? {} : this.compare(this.start, roots.template, roots.source, place);
+    if (compared !== undefined) this.frontier.push({ ...this.start, ...compared });
   }
 
   /** The next alignment in order of cost, or undefined when none is left within the limits. */
   next(): Alignment | undefined {
-    for (let cost = 0; cost < this.queue.length; cost += 1)
-      for (let state = this.queue[cost]?.pop(); state; state = this.queue[cost]?.pop()) {
-        if (this.budget.steps <= 0) return undefined;
-        this.budget.steps -= 1;
-        const end = this.advance(state);
-        if (end === undefined) continue;
-        const facts: Fact[] = [];
-        for (let { trail } = state; trail !== undefined; trail = trail.previous)
-          facts.push(trail.fact);
-        return { end, cost, facts: facts.reverse() };
-      }
+    const { budget } = this.options;
+    for (let state = this.frontier.pop(); state !== undefined; state = this.frontier.pop()) {
+      if (budget.steps <= 0) return undefined;
+      budget.steps -= 1;
+      const end = this.advance(state);
+      const { cost, weight } = state;
+      if (end === undefined || end === state.short) continue;
+      if (!this.frontier.isWithin(cost, weight)) continue;
+      const facts: Fact[] = [];
+      for (let { trail } = state; trail !== undefined; trail = trail.previous)
+        facts.push(trail.fact);
+      return { end, cost, weight, facts: facts.reverse() };
+    }
     return undefined;
-  }
-
-  private push(state: State): void {
-    if (state.cost > this.limit) return;
-    const { template, next, skip, source, at } = state.frame;
-    const key = [this.number(template), next, skip, this.number(source), at, state.inserted].join();
-    const known = this.best.get(key);
-    if (known !== undefined && known.cost < state.cost) return;
-    if (known === undefined || known.cost > state.cost)
-      this.best.set(key, { cost: state.cost, found: new Set([state.found]) });
-    else if (known.found.has(state.found)) return;
-    else known.found.add(state.found);
-    (this.queue[state.cost] ??= []).push(state);
-  }
-
-  private number(sequence: Sequence): number {
-    const known = this.numbers.get(sequence) ?? this.numbers.size;
-    this.numbers.set(sequence, known);
-    return known;
   }
 
   private bound({ source }: Frame): number {
@@ -116,13 +94,22 @@ export class Aligner {
   }
 
   /** Content that has to be consumed to its end: an element or a whole document. */
-  private closed({ up }: Frame): boolean {
+  private closed({ up, inline }: Frame): boolean {
+    if (inline !== undefined && up !== undefined) return this.closed(up);
     return up !== undefined || this.pattern.root !== undefined;
   }
 
   private advance(state: State): number | undefined {
     const { frame } = state;
     const unit = frame.units[frame.next];
+    if (unit === undefined && frame.up !== undefined && frame.inline !== undefined) {
+      this.parts.close(state, frame.up, frame.inline);
+      return undefined;
+    }
+    if (state.stop === true && unit?.kind === "repeat") {
+      this.parts.repeat(state, unit);
+      return undefined;
+    }
     const at = skipEmpty(frame.source, frame.at);
     const closed = this.closed(frame);
     if (unit === undefined && !closed)
@@ -131,39 +118,51 @@ export class Aligner {
         : undefined;
     if (unit === undefined && at === frame.source.units.length) {
       if (frame.up === undefined) return at;
-      this.push({ ...state, frame: frame.up, inserted: false });
+      this.frontier.push({ ...state, frame: frame.up, inserted: false });
       return undefined;
     }
     // Later pushes of the same cost are visited first, so fitting content comes last.
-    const begun = closed || frame.at > this.extent.from;
+    // What precedes a part of the template is removed before the part begins.
+    const { inline } = frame;
+    const opens = inline?.from === frame.at && frame.next === 0 && frame.skip === 0;
+    const begun = !opens && (closed || frame.at > this.extent.from);
     if (begun && !state.inserted) this.remove(state, at);
     if (unit?.kind === "text") this.text(state, unit, at);
     else if (unit?.kind === "element") this.element(state, unit, at);
     else if (unit?.kind === "hole") this.hole(state, unit, frame.at);
+    else if (unit?.kind === "optional") this.parts.optional(state, unit);
+    else if (unit?.kind === "choice") this.parts.choice(state, unit);
+    else if (unit?.kind === "repeat") this.parts.repeat(state, unit);
     // An input that a linked use inside the template leaves open cannot be repaired here.
     return undefined;
   }
 
   private edit(
     state: State,
-    edit: Omit<Edit, "kind" | "sequence" | "locked">,
+    edit: Omit<Edit, "kind" | "sequence" | "locked" | "item">,
     cost: number,
     frame: Partial<Frame>,
+    empty: readonly Repeat[] = [],
   ): void {
-    const { source, locked } = state.frame;
+    const { source, locked, item } = state.frame;
     const own = locked ?? lockAt(source, edit.from, edit.to);
     const fact: Edit = {
       ...edit,
       kind: "edit",
       sequence: source,
+      ...(item === undefined ? {} : { item }),
       ...(own === undefined ? {} : { locked: own }),
     };
-    this.push({
+    let trail: Trail = { fact, previous: state.trail };
+    for (const unit of empty)
+      for (const kind of ["run", "runEnd"] as const)
+        trail = mark(trail, kind, unit, source, edit.from);
+    this.frontier.push({
+      ...state,
       frame: { ...state.frame, ...frame },
-      trail: { fact, previous: state.trail },
+      trail,
       cost: state.cost + cost,
       inserted: edit.from === edit.to,
-      found: state.found,
     });
   }
 
@@ -173,11 +172,11 @@ export class Aligner {
     const unit = at < this.bound(frame) ? frame.source.units[at] : undefined;
     if (unit === undefined) return;
     const site = frame.template.owner;
+    const part = frame.units[frame.next];
     const token = tokenAt(frame.source.units, at, this.bound(frame));
     if (token === undefined)
       this.edit(state, { change: "extra", site, from: at, to: at + 1 }, COST.extra, { at: at + 1 });
     else {
-      const part = frame.units[frame.next];
       const fixed = part?.kind === "text" ? { part } : {};
       const edit = { change: "wording", site, from: at, to: token.to, text: "", ...fixed } as const;
       this.edit(state, edit, COST[token.kind], { at: token.to });
@@ -198,7 +197,7 @@ export class Aligner {
     const value = done && frame.units[frame.next + 1]?.kind === "hole";
     const end = fits(frame.source, at, limit, wanted, value);
     if (end !== undefined)
-      this.push({ ...state, inserted: false, frame: { ...frame, ...after, at: end } });
+      this.frontier.push({ ...state, inserted: false, frame: { ...frame, ...after, at: end } });
     else if (found?.kind === wanted.kind)
       this.edit(state, { ...edit, from: at, to: found.to }, COST[wanted.kind], {
         ...after,
@@ -208,20 +207,24 @@ export class Aligner {
 
   private element(state: State, element: Element, at: number): void {
     const { frame } = state;
+    const { words, weights } = this.options;
     const next = { next: frame.next + 1, skip: 0 };
     const cost = weighElement(this.pattern, element);
     const missing = { change: "missing", site: element.site, element, from: at, to: at } as const;
-    this.edit(state, missing, cost, { ...next, at });
+    this.edit(state, missing, cost, { ...next, at }, emptyRuns(this.pattern, element.content));
     const found = at < this.bound(frame) ? frame.source.units[at] : undefined;
     if (typeof found !== "object" || found.kind !== "element" || found.row.tag !== element.row.tag)
       return;
-    if (!this.words.resembles(element.content, found.content)) return;
+    const values = frame.item === undefined ? 0 : weights.values(element.content);
+    if (!words.resembles(element.content, found.content, values)) return;
     const locked = frame.locked ?? lockAt(frame.source, at, at + 1);
     const inside = { ...state, frame: { ...frame, ...(locked === undefined ? {} : { locked }) } };
     const compared = this.compare(inside, element, found, { sequence: frame.source, at });
     if (compared === undefined) return;
-    if (compared.cost + this.words.lacking(element.content, found.content) > this.limit) return;
-    this.push({
+    const least = compared.cost + words.lacking(element.content, found.content);
+    if (!this.frontier.allows({ ...state, cost: least })) return;
+    this.frontier.push({
+      ...state,
       ...compared,
       inserted: false,
       frame: {
@@ -231,6 +234,9 @@ export class Aligner {
         skip: 0,
         source: found.content,
         at: 0,
+        context: frame.context,
+        ...(frame.item === undefined ? {} : { item: frame.item }),
+        ...(frame.row === undefined ? {} : { row: frame.row }),
         ...(locked === undefined ? {} : { locked }),
         up: { ...frame, ...next, at: at + 1 },
       },
@@ -245,7 +251,7 @@ export class Aligner {
   ): Pick<State, "trail" | "cost" | "found"> | undefined {
     const edits: Edit[] = [];
     const result = this.properties.compare(element, found, place, state.trail, (property) => {
-      edits.push(propertyEdit(property, place, found, state.frame.locked));
+      edits.push(propertyEdit(property, place, found, state.frame));
     });
     if ("message" in result) return undefined;
     let { trail } = result;
@@ -254,7 +260,7 @@ export class Aligner {
       trail = { fact: edit, previous: trail };
       cost += edit.change === "value" ? COST.value : COST.property;
     }
-    return { trail, cost, found: `${state.found}|${found.site}` };
+    return { trail, cost, found: this.histories.add(state.found, found.site) };
   }
 
   /** Try every end of a value, and also that it is absent or unreadable. */
@@ -263,18 +269,20 @@ export class Aligner {
     const { source } = frame;
     const next = { next: frame.next + 1, skip: 0 };
     const limit = this.bound(frame);
-    const value = { change: "value", site: hole.site, path: hole.path } as const;
+    const { path, site, instance, rule } = hole;
+    const computed = rule === undefined ? {} : { rule };
+    const value = { change: "value", site, path, instance, ...computed } as const;
     this.edit(state, { ...value, from: at, to: at }, COST.value, { ...next, at });
     const take = (to: number, cost: number, detail: Pick<Taken, "link" | "value">): void => {
       const range = { sequence: source, from: at, to };
-      const { path, site, instance } = hole;
-      const fact: Taken = { kind: "taken", path, instance, site, range, ...detail };
-      this.push({
+      const fact: Taken = { kind: "taken", path, instance, site, range, ...computed, ...detail };
+      this.frontier.push({
+        ...state,
         frame: { ...frame, ...next, at: to },
         trail: { fact, previous: state.trail },
         cost: state.cost + cost,
         inserted: false,
-        found: `${state.found}|${hole.site}:${at}-${to}`,
+        found: this.histories.add(state.found, `${site}:${at}-${to}`),
       });
     };
     const found = at < limit ? source.units[at] : undefined;
@@ -285,8 +293,9 @@ export class Aligner {
       return;
     }
     const ends: (() => void)[] = [];
-    const place = { ...frame, at, limit, closed: this.closed(frame) };
-    for (const { to, cost, text } of valueEnds(this.pattern, hole, place, this.budget)) {
+    const following = followers(this.pattern, frame, this.pattern.root !== undefined);
+    const place = { source, at, limit, following };
+    for (const { to, cost, text } of valueEnds(this.pattern, hole, place, this.options.budget)) {
       const link = linkAcross(source, at, to);
       const reading = hole.content ? {} : this.pattern.readText(hole, text);
       if (!("problem" in reading))

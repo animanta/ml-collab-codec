@@ -1,5 +1,6 @@
-import type { PropertyDifference } from "./match-properties.ts";
+import type { Mark, PropertyDifference } from "./match-properties.ts";
 import type { Pattern, PatternUnit } from "./pattern.ts";
+import type { Rule } from "./rules.ts";
 import type { Element, Sequence } from "./units.ts";
 
 /** One difference between a template and the content it is aligned with. */
@@ -7,7 +8,7 @@ export interface Edit {
   readonly kind: "edit";
   /**
    * - `wording`: fixed text differs, is missing or is extra.
-   * - `missing`: an element of the template is absent.
+   * - `missing`: an element, an optional part or a row of the template is absent.
    * - `extra`: the template has no place for an element, a variable or a conditional region.
    * - `value`: an input has no readable value here.
    * - `property`: a fixed property differs.
@@ -21,6 +22,14 @@ export interface Edit {
   readonly to: number;
   readonly text?: string;
   readonly path?: string;
+  /** Scope of the template that owns the input. */
+  readonly instance?: readonly string[];
+  /** How the template computes the input. */
+  readonly rule?: Rule;
+  /** The repeated item that the change belongs to. */
+  readonly item?: Mark;
+  /** A whole part to add. `over` names the collection when it is one of its items. */
+  readonly insert?: { readonly content: Sequence; readonly over?: string };
   /** The template element to add, or the source element whose property differs. */
   readonly element?: Element;
   readonly property?: PropertyDifference;
@@ -38,6 +47,8 @@ export const COST = {
   element: 10,
   extra: 20,
   value: 20,
+  /** What a value says about a repeated item, less than a missing one costs. */
+  input: 15,
   property: 10,
   /** Breaks ties for a value whose end nothing marks, more so if it ends with punctuation. */
   guess: 1,
@@ -119,14 +130,15 @@ export function weighElement(pattern: Pattern, { props, content }: Element): num
   return COST.element + Object.keys(props).length * COST.property + weigh(pattern, content);
 }
 
-/** Whole words of a sequence. One that touches a value is left out, because it may continue there. */
+/** Whole words of a sequence. One that touches a value or a varying part may continue there. */
 function countWords(units: Sequence["units"]): ReadonlyMap<string, number> {
   const out = new Map<string, number>();
   for (let at = 0; at < units.length;) {
     const token = tokenAt(units, at, units.length);
     const next = token === undefined ? undefined : units[token.to];
-    if (token?.kind === "word" && (typeof next !== "object" || next.kind !== "hole"))
-      out.set(token.text, (out.get(token.text) ?? 0) + 1);
+    const ends =
+      typeof next !== "object" || !["hole", "optional", "choice", "repeat"].includes(next.kind);
+    if (token?.kind === "word" && ends) out.set(token.text, (out.get(token.text) ?? 0) + 1);
     at = token?.to ?? at + 1;
   }
   return out;
@@ -145,9 +157,12 @@ export class WordCounter {
     return total;
   }
 
-  /** Whether an element shares half of its fixed words. Otherwise it is another element. */
-  resembles(template: Sequence, source: Sequence): boolean {
-    let total = 0;
+  /**
+   * Whether an element shares half of its fixed words. Otherwise it is another element. In a
+   * repeated item, `values` counts what its inputs say, because few words may be fixed there.
+   */
+  resembles(template: Sequence, source: Sequence, values: number): boolean {
+    let total = values;
     for (const count of this.count(template).values()) total += COST.word * count;
     return 2 * this.lacking(template, source) <= total;
   }
@@ -163,9 +178,9 @@ export function propertyEdit(
   property: PropertyDifference,
   { sequence, at }: { readonly sequence: Sequence; readonly at: number },
   element: Element,
-  locked: string | undefined,
+  { locked, item }: Pick<Edit, "locked" | "item">,
 ): Edit {
-  const { path, site } = property;
+  const { path, site, instance, rule } = property;
   return {
     kind: "edit",
     change: path === undefined ? "property" : "value",
@@ -176,6 +191,9 @@ export function propertyEdit(
     element,
     property,
     ...(path === undefined ? {} : { path }),
+    ...(instance === undefined ? {} : { instance }),
+    ...(rule === undefined ? {} : { rule }),
+    ...(item === undefined ? {} : { item }),
     ...(locked === undefined ? {} : { locked }),
   };
 }

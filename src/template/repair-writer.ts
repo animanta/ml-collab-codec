@@ -11,9 +11,26 @@ import { keyNames } from "./match-keys.ts";
 import { TAGS, reject } from "./format.ts";
 import type { ContentPosition, SourceVariable } from "./match-types.ts";
 import { readRoles } from "./match-properties.ts";
-import type { Proposal } from "./repair.ts";
+import type { Proposal } from "./repair-search.ts";
+import { alone, visibleUnits } from "./insertion.ts";
+import { decide } from "./rules.ts";
+import type { Known } from "./rules.ts";
 import { pieceAt } from "./text-edges.ts";
-import type { Element, Sequence } from "./units.ts";
+import type { Element, Hole, Sequence } from "./units.ts";
+
+/** Values from the caller, for the template itself and for the items of single steps. */
+interface Supplied {
+  readonly values: JsonObject;
+  readonly items: Readonly<Record<string, JsonObject>>;
+}
+
+/** The step being written. Its item decides which values and keys apply. */
+interface Step {
+  readonly id: string;
+  readonly edit: Edit;
+}
+
+type Input = Pick<Hole, "site" | "path" | "instance">;
 
 type Supply = { readonly variable: SourceVariable } | { readonly value: JsonValue };
 
@@ -29,47 +46,47 @@ export class RepairWriter {
     private readonly builder: ChangeBuilder,
     private readonly newId: () => string,
     private readonly proposal: Proposal,
-    private readonly values: JsonObject,
+    private readonly supplied: Supplied,
   ) {
     this.table = builder.current();
   }
 
   write(accepted: ReadonlySet<string>): void {
-    const { edits, facts, repair } = this.proposal;
-    for (const { id, blocker, needs, template } of repair.steps) {
-      if (!accepted.has(id)) continue;
-      if (blocker !== undefined) reject(blocker.at, blocker.message);
-      for (const path of needs)
-        if (readPath(this.values, path) === undefined)
-          reject(template, `${path}: supply a value to accept this step`, path);
+    const { edits, keys, repair } = this.proposal;
+    for (const { id, blocker } of repair.steps)
+      if (accepted.has(id) && blocker !== undefined) reject(blocker.at, blocker.message);
+    for (const { role, template, source } of keys)
+      if (role === "definition")
+        this.keys.set(keyNames(template)[0] ?? "", keyNames(source)[0] ?? "");
+    const steps = edits.map((edit, index): Step => ({ edit, id: String(index + 1) }));
+    for (const step of steps) {
+      const { element, insert, sequence, change } = step.edit;
+      if (change !== "missing") continue;
+      const content = insert?.content ?? (element && alone(sequence, element));
+      if (content !== undefined) this.defineKeys(step, content, accepted.has(step.id));
     }
-    for (const fact of facts)
-      if (fact.kind === "key" && fact.role === "definition")
-        this.keys.set(keyNames(fact.template)[0] ?? "", keyNames(fact.source)[0] ?? "");
-    const steps = edits.map((edit, index) => ({ edit, take: accepted.has(String(index + 1)) }));
-    for (const { edit, take } of steps)
-      if (edit.change === "missing" && edit.element !== undefined)
-        this.defineKeys(edit.element, take);
     // Later content first, so that every earlier position stays valid.
-    for (const { edit, take } of steps.reverse()) if (take) this.apply(edit);
+    for (const step of steps.reverse()) if (accepted.has(step.id)) this.apply(step);
     this.bind();
   }
 
-  private apply(edit: Edit): void {
-    const { change, sequence, from, to, element, property, path, text = "" } = edit;
+  private apply(step: Step): void {
+    const { change, sequence, from, to, element, insert, property, text = "" } = step.edit;
+    const { path, instance = [], site } = step.edit;
     if (property !== undefined && element !== undefined) {
       const { name, expected } = property;
-      const supply = path === undefined ? undefined : this.supply(edit.site, path);
+      const supply = path === undefined ? undefined : this.supply(step, { site, path, instance });
       if (supply !== undefined && "variable" in supply) {
         this.builder.set(element.row.id, name, undefined);
         this.addBinding(element.row.id, name, supply.variable.path);
       } else this.builder.set(element.row.id, name, supply === undefined ? expected : supply.value);
     } else if (change === "extra") this.builder.deleteNode(pieceAt(sequence, from)?.row ?? "");
+    else if (insert !== undefined) this.add(sequence, from, this.specs(step, insert.content));
     else if (change === "missing" && element !== undefined)
-      this.insert(this.position(sequence, from), this.spec(element));
+      this.insert(this.position(sequence, from), this.spec(step, element));
     else if (path === undefined) this.replace(sequence, from, to, text);
     else {
-      const shown = this.inline(edit.site, path);
+      const shown = this.inline(step, { site, path, instance });
       if (typeof shown === "string") this.replace(sequence, from, to, shown);
       else {
         this.insert(this.position(sequence, to), shown);
@@ -78,24 +95,40 @@ export class RepairWriter {
     }
   }
 
+  private add(sequence: Sequence, at: number, specs: readonly (NodeSpec | string)[]): void {
+    for (const spec of [...specs].reverse())
+      if (typeof spec === "string") this.replace(sequence, at, at, spec);
+      else this.insert(this.position(sequence, at), spec);
+  }
+
+  private given({ id, edit }: Step, { path, instance }: Omit<Input, "site">) {
+    const view = this.proposal.scopes.view(edit.item, instance);
+    const own = view === undefined || view.index.length === 0;
+    return readPath(own ? this.supplied.values : (this.supplied.items[id] ?? {}), path);
+  }
+
   /** Prefer an existing variable, then a value from the caller, then the captured one. */
-  private supply(site: string, path: string): Supply {
-    const { repair, explainer } = this.proposal;
-    const input = repair.inputs.find((candidate) => candidate.path === path);
+  private supply(step: Step, { site, path, instance }: Input): Supply {
+    const { repair, explainer, scopes } = this.proposal;
+    const view = scopes.view(step.edit.item, instance);
+    const name = `${view?.prefix ?? ""}${path}`;
+    const input = view?.inputs.find((candidate) => candidate.path === path);
     const [variable] = input?.variables ?? [];
     if (variable !== undefined) {
       if (canonicalJson(variable.instance) !== canonicalJson(repair.instance))
-        reject(variable.site, `${path}: this variable cannot be used here`, path);
+        reject(variable.site, `${name}: this variable cannot be used here`, name);
       return { variable };
     }
-    const value = readPath(this.values, path) ?? readPath(repair.values, path);
-    if (value === undefined) return reject(site, `${path}: supply a value`, path);
-    const reading = explainer.pattern.check(explainer.pattern.top.instance, path, value);
-    return "problem" in reading ? reject(site, reading.problem, path) : { value };
+    const value = this.given(step, { path, instance }) ?? readPath(view?.values ?? {}, path);
+    if (value === undefined)
+      return reject(step.edit.site, `${name}: supply a value to accept this step`, name);
+    const reading = explainer.pattern.check(instance, path, value);
+    return "problem" in reading ? reject(site, reading.problem, name) : { value };
   }
 
-  private inline(site: string, path: string): NodeSpec | string {
-    const supply = this.supply(site, path);
+  private inline(step: Step, input: Input): NodeSpec | string {
+    const { site, path } = input;
+    const supply = this.supply(step, input);
     if ("variable" in supply)
       return { id: this.newId(), tag: TAGS.variable, props: { path: supply.variable.path } };
     return (
@@ -103,30 +136,76 @@ export class RepairWriter {
     );
   }
 
-  private defineKeys(element: Element, take: boolean): void {
-    for (const { role, key } of readRoles(element.row.tag, element.props, this.host).keys) {
-      if (role !== "definition") continue;
-      const name = keyNames({ key, within: element.within })[0] ?? key;
-      if (take) this.keys.set(name, this.newId());
-      else this.undefinedKeys.add(name);
+  /** What new content shows, once the caller has said what the document does not. */
+  private visible(step: Step, sequence: Sequence) {
+    const known = this.proposal.scopes.known(step.edit.item);
+    const more: Known = {
+      ...known,
+      input: (input) => known.input(input) ?? this.given(step, input),
+    };
+    const { pattern } = this.proposal.explainer;
+    return visibleUnits(pattern, sequence, (rule) => decide(rule, more));
+  }
+
+  private keyNames({ edit }: Step, key: string, within: readonly string[]): string[] {
+    return keyNames({ key, within: this.proposal.scopes.within(edit.item, within) });
+  }
+
+  private defineKeys(step: Step, sequence: Sequence, take: boolean): void {
+    for (const unit of this.visible(step, sequence).units) {
+      if (unit.kind !== "element") continue;
+      const { row, props, within, content } = unit;
+      for (const { role, key } of readRoles(row.tag, props, this.host).keys) {
+        if (role !== "definition") continue;
+        const name = this.keyNames(step, key, within)[0] ?? key;
+        if (take) this.keys.set(name, this.newId());
+        else this.undefinedKeys.add(name);
+      }
+      this.defineKeys(step, content, take);
     }
-    for (const unit of element.content.units)
-      if (typeof unit === "object" && unit.kind === "element") this.defineKeys(unit, take);
   }
 
   private get host() {
     return this.proposal.explainer.host;
   }
 
-  /** A template element with values in place of its inputs. */
-  private spec(element: Element): NodeSpec {
+  /** Template content with values in place of its inputs. */
+  private specs(step: Step, sequence: Sequence): (NodeSpec | string)[] {
+    const { site } = step.edit;
+    const { units, waiting } = this.visible(step, sequence);
+    for (const target of waiting)
+      if (target.kind === "input")
+        reject(site, `${target.path}: supply a value to accept this step`, target.path);
+    const out: (NodeSpec | string)[] = [];
+    let text = "";
+    for (const unit of units) {
+      const item =
+        unit.kind === "text"
+          ? unit.points.join("")
+          : unit.kind === "element"
+            ? this.spec(step, unit)
+            : unit.kind === "hole"
+              ? this.inline(step, unit)
+              : reject(site, "the template itself leaves an input of this content open");
+      if (typeof item === "string") {
+        text += item;
+        continue;
+      }
+      if (text !== "") out.push(text);
+      text = "";
+      out.push(item);
+    }
+    return text === "" ? out : [...out, text];
+  }
+
+  private spec(step: Step, element: Element): NodeSpec {
     const { row, site, within, bound, content } = element;
     const id = row.persisted ? this.newId() : undefined;
     const props: Record<string, JsonValue> = { ...element.props };
-    for (const [name, { open, path, optional, answered, value }] of bound) {
-      const known = open && (!optional || this.isKnown(path));
-      if (known) {
-        const supply = this.supply(site, path);
+    for (const [name, link] of bound) {
+      const { open, path, optional, answered, value } = link;
+      if (open && (!optional || this.isKnown(step, link))) {
+        const supply = this.supply(step, link);
         if ("value" in supply) props[name] = supply.value;
         else if (id !== undefined) this.addBinding(id, name, supply.variable.path);
       } else if (!open && answered && value !== undefined) props[name] = value;
@@ -134,43 +213,23 @@ export class RepairWriter {
         reject(site, `${path}: the template itself leaves this input open`, path);
     }
     const renamed = mapReferenceRoles({ tag: row.tag, props }, this.host, (_role, key) => {
-      const names = keyNames({ key, within });
+      const names = this.keyNames(step, key, within);
       const known = names.find((name) => this.keys.has(name));
       if (known !== undefined) return this.keys.get(known) ?? key;
       if (names.some((name) => this.undefinedKeys.has(name)))
         reject(site, `"${key}" belongs to another missing element. Accept that step too`);
       return key;
     });
-    const children: (NodeSpec | string)[] = [];
-    let text = "";
-    const flush = (): void => {
-      if (text !== "") children.push(text);
-      text = "";
-    };
-    for (const unit of this.proposal.explainer.pattern.units(content)) {
-      const item =
-        unit.kind === "text"
-          ? unit.points.join("")
-          : unit.kind === "element"
-            ? this.spec(unit)
-            : unit.kind === "hole"
-              ? this.inline(unit.site, unit.path)
-              : reject(site, "the template itself leaves an input of this element open");
-      if (typeof item === "string") text += item;
-      else {
-        flush();
-        children.push(item);
-      }
-    }
-    flush();
-    return { ...(id === undefined ? {} : { id }), tag: row.tag, props: renamed, children };
+    const inner = this.specs(step, content);
+    return { ...(id === undefined ? {} : { id }), tag: row.tag, props: renamed, children: inner };
   }
 
-  private isKnown(path: string): boolean {
-    const { inputs, values } = this.proposal.repair;
+  private isKnown(step: Step, input: Input): boolean {
+    const view = this.proposal.scopes.view(step.edit.item, input.instance);
     return (
-      (readPath(this.values, path) ?? readPath(values, path)) !== undefined ||
-      inputs.some((input) => input.path === path && input.variables.length > 0)
+      (this.given(step, input) ?? readPath(view?.values ?? {}, input.path)) !== undefined ||
+      view?.inputs.some(({ path, variables }) => path === input.path && variables.length > 0) ===
+        true
     );
   }
 

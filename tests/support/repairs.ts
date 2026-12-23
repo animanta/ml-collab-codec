@@ -11,6 +11,7 @@ import type {
   RepairOptions,
   RepairedContent,
   Table,
+  TemplateDefinition,
   TemplateRepair,
   TemplateSchema,
 } from "../../src/index.ts";
@@ -27,8 +28,9 @@ export const propose = (
   table: Table,
   options: RepairOptions = {},
   schema: TemplateSchema = contract,
-  place = everywhere,
-) => proposeRepairs(table, schema, [{ id: "r", region: "r" }], place, options);
+  place: MatchPlace = everywhere,
+  definitions: readonly TemplateDefinition[] = [{ id: "r", region: "r" }],
+) => proposeRepairs(table, schema, definitions, place, options);
 
 export function only(
   table: Table,

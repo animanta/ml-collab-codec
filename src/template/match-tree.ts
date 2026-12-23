@@ -7,6 +7,8 @@ import type { Group, Run, Values } from "./match-groups.ts";
 import type { KeyPair, Taken } from "./match-properties.ts";
 import type { MatchCapture, MatchedCondition } from "./match-types.ts";
 import type { Budget } from "./match-state.ts";
+import type { Lesson } from "./lessons.ts";
+import { missingRows } from "./missing-rows.ts";
 import { pairItems } from "./pairing.ts";
 import type { Pairing } from "./pairing.ts";
 import type { Pattern } from "./pattern.ts";
@@ -51,7 +53,14 @@ export class MatchTree {
   readonly conditions = new Map<Node, MatchedCondition[]>();
   /** The document around the match decides otherwise about a part of the template. */
   outside: "met" | "unmet" = "met";
+  /** What would have to be different for this explanation to agree with itself. */
+  readonly lessons: {
+    decisions: Lesson["decisions"][number][];
+    rows: Lesson["rows"][number][];
+    kept: Taken[];
+  } = { decisions: [], rows: [], kept: [] };
   private readonly nodes = new Map<Group, Node>();
+  private names: ReadonlyMap<Group, string> | undefined;
   /** Items that one place leaves out although another shows them. */
   private readonly left: Group[] = [];
   private readonly waiting = new Map<Node, Set<string>>();
@@ -101,12 +110,13 @@ export class MatchTree {
   private collect(node: Node, path: string, runs: readonly [Run, ...Run[]]): void {
     const full = `${node.prefix}${path}`;
     const { budget, host, inOrder } = this.settings;
-    const pairing = pairItems(runs, {
+    const options = {
       values: this.alone,
       budget,
       definitions: host.definitions,
       inOrder: inOrder.includes(full),
-    });
+    };
+    const pairing = pairItems(runs, options);
     const members = pairing.items.map((item) => item.map(({ group }) => group));
     const settled = runs.filter(
       (run) => run.partial && pairing.unpaired.every((shown) => shown.run !== run),
@@ -133,10 +143,12 @@ export class MatchTree {
     for (const { group, candidates } of pairing.unpaired) child([group], candidates[0] ?? -1);
     for (const values of [this.values, this.alone]) values.list(node.groups, path, members);
     node.collections.set(path, { runs, pairing, items });
-    if (pairing.problem !== undefined)
-      this.dispute(node, path, pairing.problem, {
-        other: runs.map(({ unit }) => ({ template: unit.site })),
-      });
+    if (pairing.problem === undefined) return;
+    this.dispute(node, path, pairing.problem, {
+      other: runs.map(({ unit }) => ({ template: unit.site })),
+    });
+    for (const { run, missing } of missingRows(runs, options))
+      this.lessons.rows.push({ ...placeOf(run.around, run.unit.site), start: run.range, missing });
   }
 
   private dispute(
@@ -191,7 +203,7 @@ export class MatchTree {
     }
   }
 
-  private nodeOf(group: Group): Node {
+  nodeOf(group: Group): Node {
     return this.nodes.get(group) ?? this.root;
   }
 
@@ -208,7 +220,10 @@ export class MatchTree {
     });
     if (agrees(decision, shown)) return;
     if (!shown && canShowNothing(this.pattern, unit.content)) {
+      const { length } = this.lessons.decisions;
       this.checkSilent(group, unit.content);
+      // A part inside can only be shown together with what contains it.
+      if (this.lessons.decisions.length > length) this.learn(group, unit.site, true);
       return;
     }
     const own = decide(unit.rule, this.alone.known(group));
@@ -241,6 +256,10 @@ export class MatchTree {
   }
 
   private contradict(group: Group, { reads }: Decision, site: string, shown: boolean): void {
+    this.learn(group, site, !shown);
+    for (const { path: name, ...input } of reads)
+      for (const { taken } of this.owner(group, { ...input, path: name }).groups)
+        this.lessons.kept.push(...taken.filter((item) => item.path === name));
     const [read] = reads;
     const owner = read === undefined ? this.root : this.owner(group, read);
     const path = read?.path ?? "";
@@ -255,6 +274,10 @@ export class MatchTree {
         other: [{ template: site }],
       },
     );
+  }
+
+  private learn(group: Group, site: string, shown: boolean): void {
+    this.lessons.decisions.push({ ...placeOf(group, site), shown });
   }
 
   /** Inputs of computed values that the content shows are needed as well. */
@@ -289,22 +312,24 @@ export class MatchTree {
    * reference to it leads nowhere from the item's other places.
    */
   keys(): KeyPair[] {
-    const names = new Map<Group, string>();
-    return groupsIn(this.top).flatMap((group, index) => {
-      names.set(group, `${group.probe}#${index}`);
-      const around = new Map<string, string>();
-      for (let at: Group | undefined = group; at !== undefined; at = at.around)
-        if (at.probe !== undefined) around.set(at.probe, names.get(at) ?? at.probe);
-      return group.keys.map((pair) => ({
+    return groupsIn(this.top).flatMap((group) =>
+      group.keys.map((pair) => ({
         ...pair,
-        template: {
-          ...pair.template,
-          within: pair.template.within.map((id) => around.get(id) ?? id),
-        },
-      }));
-    });
+        template: { ...pair.template, within: this.within(group, pair.template.within) },
+      })),
+    );
+  }
+
+  within(group: Group, list: readonly string[]): readonly string[] {
+    this.names ??= new Map(groupsIn(this.top).map((item, at) => [item, `${item.probe}#${at}`]));
+    const around = new Map<string, string>();
+    for (let at: Group | undefined = group; at !== undefined; at = at.around)
+      if (at.probe !== undefined) around.set(at.probe, this.names.get(at) ?? at.probe);
+    return list.map((id) => around.get(id) ?? id);
   }
 }
+
+const placeOf = ({ mark }: Group, site: string) => ({ site, ...(mark && { item: mark }) });
 
 function agrees({ state }: Decision, shown: boolean): boolean {
   return state === "pending" || (state === "met") === shown;

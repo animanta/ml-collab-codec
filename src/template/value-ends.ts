@@ -1,6 +1,7 @@
 import { COST, fits, tokenAt } from "./edits.ts";
 import type { Budget } from "./match-state.ts";
-import type { Pattern, PatternUnit } from "./pattern.ts";
+import type { Follower } from "./followers.ts";
+import type { Pattern } from "./pattern.ts";
 import { isCut, isEdge, isUnitEdge, skipEmpty } from "./text-edges.ts";
 import type { Hole, Sequence } from "./units.ts";
 
@@ -13,11 +14,8 @@ interface Place {
   readonly source: Sequence;
   readonly at: number;
   readonly limit: number;
-  /** The content has to be consumed to its end. */
-  readonly closed: boolean;
-  readonly units: readonly PatternUnit[];
-  /** The value among the units of the template. */
-  readonly next: number;
+  /** What the template can show directly after the value. */
+  readonly following: readonly Follower[];
 }
 
 interface End {
@@ -52,30 +50,24 @@ export function* valueEnds(
 }
 
 /** Zero where something marks the end of the value, and undefined where no value may end. */
-function endCost(
-  { source, at: from, limit, closed, units, next }: Place,
-  to: number,
-): number | undefined {
-  const following = units[next + 1];
+function endCost({ source, at: from, limit, following }: Place, to: number): number | undefined {
   const at = skipEmpty(source, to);
-  if (following === undefined && closed && at === source.units.length) return 0;
-  if (following?.kind === "text") {
-    const wanted = tokenAt(following.points, 0, following.points.length);
-    const value = wanted?.to === following.points.length && units[next + 2]?.kind === "hole";
-    if (wanted && fits(source, at, limit, wanted, value) !== undefined) return 0;
-  }
   const unit = source.units[at];
-  if (
-    following?.kind === "element" &&
-    typeof unit === "object" &&
-    unit.kind === "element" &&
-    unit.row.tag === following.row.tag
-  )
-    return 0;
-  const edge =
-    to === limit || isEdge(source, to) || (following?.kind === "hole" && isUnitEdge(source, to));
+  const marked = following.some((next) => {
+    if (next.kind === "end") return at === source.units.length;
+    if (next.kind === "element")
+      return typeof unit === "object" && unit.kind === "element" && unit.row.tag === next.tag;
+    if (next.kind !== "text") return false;
+    const wanted = tokenAt(next.points, 0, next.points.length);
+    if (wanted === undefined) return false;
+    const joined = next.beforeValue && wanted.to === next.points.length;
+    return fits(source, at, limit, wanted, joined) !== undefined;
+  });
+  if (marked) return 0;
+  const joins = following.some(({ kind }) => kind === "hole");
+  const edge = to === limit || isEdge(source, to) || (joins && isUnitEdge(source, to));
   if (!edge || !isCut(source, from, to)) return undefined;
-  if (following === undefined || following.kind === "hole") return 0;
+  if (following.some(({ kind }) => kind !== "text" && kind !== "element")) return 0;
   const last = source.units[to - 1];
   return typeof last === "string" && tokenAt([last], 0, 1)?.kind === "mark"
     ? COST.ragged

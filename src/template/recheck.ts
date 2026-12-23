@@ -41,7 +41,7 @@ function placed({ start: _start, end: _end, ...place }: ItemPlace) {
   return place;
 }
 
-function settled({ items, unpaired, ...input }: MatchedInput): unknown {
+export function settled({ items, unpaired, ...input }: MatchedInput): unknown {
   return {
     ...input,
     items: items?.map((item) => ({

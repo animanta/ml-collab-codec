@@ -10,6 +10,7 @@
 | `bun run test:mutation`           | the full acceptance suite once per controlled fault → `reports/mutation-report.md`                                                |
 | `bun run ot:report`               | pair-matrix and generator counts → `reports/ot-pair-coverage.md`                                                                  |
 | `bun run bench`                   | benchmarks → `reports/benchmarks.md`                                                                                              |
+| `bun run bench:templates`         | work and time of template matching and repair → `reports/template-search.md`                                                      |
 | `PROBE_LIVE=1 bun run probe:live` | opt-in live provider probes (needs credentials; prints status lines only)                                                         |
 
 Seed budgets are per suite (`PROPERTY_BUDGET_ALGEBRA`, `PROPERTY_BUDGET_HISTORY`,

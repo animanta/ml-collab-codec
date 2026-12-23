@@ -26,6 +26,8 @@ type Wanted = (match: TemplateMatch) => boolean;
 
 class Candidate {
   readonly found: TemplateMatch[] = [];
+  /** Complete divisions that were judged. */
+  judged = 0;
   private failure: Failure | undefined;
   private readonly first: readonly Follower[];
   private readonly inside = new Map<Sequence, Set<number>>();
@@ -46,7 +48,7 @@ class Candidate {
     if (unit === undefined || !isEdge(sequence, at)) return false;
     if (this.explainer.isOwn(sequence, at) || this.inside.get(sequence)?.has(at)) return false;
     return this.first.some((first) => {
-      if (first.kind === "text") return unit === first.point;
+      if (first.kind === "text") return unit === first.points[0];
       if (first.kind === "element")
         return typeof unit === "object" && unit.kind === "element" && unit.row.tag === first.tag;
       return first.kind === "hole" && (typeof unit !== "string" || !SPACE.test(unit));
@@ -87,6 +89,7 @@ class Candidate {
     let full = false;
     for (let result = matcher.next(); result !== undefined; result = matcher.next()) {
       const { match, broken } = this.explainer.explain(extent, result.end, result.facts, budget);
+      this.judged += 1;
       if (broken !== undefined) {
         const { site, place, message } = broken;
         this.note({ kind: "reference", progress: Infinity, site, ...place, message });
@@ -187,6 +190,10 @@ export function search(
     mismatches: candidates
       .filter(({ found }) => found.length === 0)
       .map((candidate) => candidate.mismatch(places.before(at.sequence, at.from))),
+    work: {
+      candidates: candidates.reduce((total, { judged }) => total + judged, 0),
+      steps: Math.min(maxSteps, maxSteps - budget.steps),
+    },
     ...(exhausted === undefined ? {} : { exhausted }),
   };
 }

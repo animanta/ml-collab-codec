@@ -20,7 +20,12 @@ export interface Frame {
 
 /** What may come directly after a place in a template. */
 export type Follower =
-  | { readonly kind: "text"; readonly point: string }
+  | {
+      readonly kind: "text";
+      readonly points: readonly string[];
+      /** A value comes directly after the text. */
+      readonly beforeValue: boolean;
+    }
   | { readonly kind: "element"; readonly tag: string }
   | { readonly kind: "hole" }
   /** The end of an element or of a whole document. */
@@ -30,15 +35,21 @@ export type Follower =
 
 /** Adds what a list of units can begin with. Reports whether it can also show nothing. */
 function begin(pattern: Pattern, units: readonly PatternUnit[], out: Follower[]): boolean {
-  for (const unit of units) if (!beginUnit(pattern, unit, out)) return false;
+  for (const [index, unit] of units.entries())
+    if (!beginUnit(pattern, unit, units[index + 1], out)) return false;
   return true;
 }
 
-function beginUnit(pattern: Pattern, unit: PatternUnit, out: Follower[]): boolean {
+function beginUnit(
+  pattern: Pattern,
+  unit: PatternUnit,
+  next: PatternUnit | undefined,
+  out: Follower[],
+): boolean {
   const inside = (content: Sequence): boolean => begin(pattern, pattern.units(content), out);
   switch (unit.kind) {
     case "text":
-      out.push({ kind: "text", point: unit.points[0] ?? "" });
+      out.push({ kind: "text", points: unit.points, beforeValue: next?.kind === "hole" });
       return false;
     case "element":
       out.push({ kind: "element", tag: unit.row.tag });

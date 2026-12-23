@@ -20,6 +20,8 @@ import type {
   SourceVariable,
 } from "./match-types.ts";
 import type { Budget } from "./match-state.ts";
+import type { Lesson } from "./lessons.ts";
+import { MatchScopes } from "./match-scopes.ts";
 import { existingCollection, existingItem, variableOf } from "./existing.ts";
 import type { Member } from "./pairing.ts";
 import type { Pattern, PatternScope } from "./pattern.ts";
@@ -46,6 +48,8 @@ interface Evaluated extends Evaluation {
   /** The template's own condition and the parts inside it, judged with the document's values. */
   readonly known: Known;
   readonly outside: "met" | "unmet";
+  readonly lesson: Lesson;
+  readonly scopes: MatchScopes;
 }
 
 type Finished = Pick<Evaluation, "inputs" | "conditions" | "values" | "missing">;
@@ -55,6 +59,7 @@ export class Evaluator {
   private readonly uses: TemplateUses;
   private tree!: MatchTree;
   private conflicts: MatchConflict[] = [];
+  private finished = new Map<Node, Finished>();
 
   constructor(
     private readonly pattern: Pattern,
@@ -67,11 +72,13 @@ export class Evaluator {
 
   evaluate(facts: readonly Fact[], document: JsonObject, budget: Budget): Evaluated {
     const top = groupFacts(this.pattern, facts);
-    supplyImplied(this.pattern, groupsIn(top));
+    const groups = groupsIn(top);
+    supplyImplied(this.pattern, groups);
     const { host, inOrder } = this;
     const values = new Values(document);
     this.tree = new MatchTree(this.pattern, top, values, new Values(), { host, budget, inOrder });
     this.conflicts = [];
+    this.finished = new Map();
     const finished = this.finish(this.tree.root);
     return {
       ...finished,
@@ -79,6 +86,8 @@ export class Evaluator {
       keys: this.tree.keys(),
       known: this.tree.known(top),
       outside: this.tree.outside,
+      lesson: this.tree.lessons,
+      scopes: new MatchScopes(this.tree, top, groups, this.finished),
     };
   }
 
@@ -120,7 +129,9 @@ export class Evaluator {
     );
     const values = collect(inputs);
     const conditions = this.tree.conditions.get(node) ?? [];
-    return { inputs, conditions, values, missing: this.missing(node, inputs, values) };
+    const finished = { inputs, conditions, values, missing: this.missing(node, inputs, values) };
+    this.finished.set(node, finished);
+    return finished;
   }
 
   private input(

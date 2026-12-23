@@ -33,7 +33,8 @@ ranked. Overlapping matches and every way to divide the content are kept. A sear
 skips the region itself, its linked uses and content that a condition leaves out.
 
 `maxMatches` (100) and `maxSteps` (100,000) bound the work. When one is reached,
-`exhausted` names the limit, the definition and the position. An empty result means
+`exhausted` names the limit, the definition and the position. `work` counts the explanations
+compared and the steps spent. An empty result means
 "no match" only when `exhausted` is absent. A mismatch names the template element
 and the position that got furthest, and is a `structure`, `constraint` or `reference`
 problem.
@@ -242,7 +243,7 @@ found again and that accepting a match changes nothing visible.
 - Many short adjacent variables without fixed words between them can be divided in very many ways.
   The limits then stop the search and `exhausted` says so.
 - The first difference ends a comparison. [Repairs](template-repair.md) look further and propose
-  the changes that would make content fit.
+  the changes that would make content fit, also for missing rows and contradicted conditions.
 - A linked use cannot cross the border of an isolated region. Copy the match instead.
 - Two adjacent text variables are not divided inside a word.
 - Guards accept at most 1024 reads. `contentReads` returns one for each child list and

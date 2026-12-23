@@ -24,7 +24,7 @@ separate things:
 | Step        | Change                                                                       |
 | ----------- | ---------------------------------------------------------------------------- |
 | `wording`   | Replaces, adds or removes words of the fixed text                            |
-| `missing`   | Adds an element, such as a signature                                         |
+| `missing`   | Adds an element, an optional part or a row, such as a signature              |
 | `extra`     | Removes something the template has no place for, such as a stage direction   |
 | `value`     | Writes the value of an input that is absent or unreadable here               |
 | `property`  | Changes a property that the template fixes                                   |
@@ -32,15 +32,50 @@ separate things:
 
 Each step names the template element (`template`), its position (`at`), the content it
 affects (`parts`) and what it `removes` and `adds`. `difference` is the weight of all
-changes relative to the fixed content of the template.
+changes relative to the fixed content that the template shows here.
 
 A step with a `blocker` cannot be accepted. The blocker names the elements and the reason,
 for example a word that is somebody's answer, or a row that another row refers to. The
 other steps stay available.
 
+`needs` lists inputs without a known value. For a step inside a repeated item, `item` gives the position of
+the item, and `needs` puts the path of the collection in front, as in `services.month`.
+
 `tolerance` (0.5) is the largest `difference` to consider. `maxRepairs` (20) and `maxSteps`
 (300,000) bound the work. `exhausted` names the limit and the position where the search
-stopped. No repair and no `exhausted` means that nothing comes close enough.
+stopped. No repair and no `exhausted` means that nothing comes close enough. `work` counts the
+explanations compared and the steps spent. [Measurements](../reports/template-search.md) show both for tables
+of up to 1,000 rows.
+
+## Optional parts, alternatives and rows
+
+A repair follows the [optional parts, alternatives and repeated rows](template-matching.md#optional-parts-and-alternatives)
+of a template. The result has to agree with itself, so a contradiction can call for a repair even
+where the words fit.
+
+| Content                                               | Repair                                                                    |
+| ----------------------------------------------------- | ------------------------------------------------------------------------- |
+| An amount above the limit, but no approval paragraph  | Adds the paragraph                                                        |
+| An amount below the limit with an approval paragraph  | Removes the paragraph                                                     |
+| An approval paragraph with a wrong word and no amount | Corrects the word. The amount stays `missing` and its condition `pending` |
+| None of the alternatives of a choice                  | One repair for each alternative                                           |
+| “Pay by bank” followed by the card alternative        | Exchanges the alternative                                                 |
+| A price without a delivery in the schedule            | Adds the delivery at its place and asks for the month                     |
+| A damaged row                                         | Changes the row. It keeps its pair in the other place.                    |
+
+Values that the document states are never changed to satisfy a condition. If two places
+disagree about an item, or if nothing says which item a place lacks, there is no repair, and
+`matchTemplates` reports the conflict or the ambiguity.
+
+For a row that is missing in one place, the other place supplies what both show. Give the rest
+for the step:
+
+```js
+repairMatch(builder, schema, newId, repair, { items: { 1: { month: "2027-05" } } });
+```
+
+The key is the `id` of the step, and the fields are those of the item. `node examples/template-rows.mjs`
+runs this case.
 
 ## Accept all, some or none
 
@@ -58,7 +93,7 @@ client.transact(
 ```
 
 `repairMatch` applies the accepted steps, all of them by default, and checks the same place
-again. `matches` holds the fits. If nothing fits yet, `repairs` holds what still differs. To
+again. `matches` holds the fits. If nothing fits yet, or only with a conflict, `repairs` holds what still differs. To
 discard a repair, do nothing.
 
 - **Repair alone.** The words change. Existing variables and answers stay, and no link to
@@ -82,8 +117,9 @@ earlier words and keeps later work of other people.
 
 ## Decisions
 
-The tests named T06 in `template-repair.test.ts` and `template-repair-rows.test.ts` hold the
-evidence.
+The tests named T06 in `template-repair.test.ts`, `template-repair-rows.test.ts` and
+`template-constrained.test.ts` hold the evidence. `template-repair-generated.test.ts` damages content of random
+templates and checks that the repairs lead to a fit.
 
 1. **A repair never touches meaning.** Changing words and creating a link are separate
    decisions. After each repair, every existing input must have the same answer and
@@ -99,6 +135,17 @@ evidence.
    signature would be “repaired” by rewriting an unrelated paragraph.
 6. **Conflicting uses are not repaired.** If a text says 30 and a property 45, both are reported
    under `conflicts`. Which one is right is not a question of wording.
+7. **A contradiction guides the search.** The first comparison ignores conditions. If its result
+   contradicts itself, the content is compared again with the part shown or left out as the recovered values
+   require, or with the missing rows. This avoids trying every combination of branches. At most 20
+   such comparisons are made at one position, so a cheaper combination can remain unseen.
+8. **A whole part counts as one change.** Alternatives of different length are equally likely, and a
+   required paragraph is not less required because it is long.
+9. **A row has to be recognizable by itself.** Its changes have to stay within the tolerance of
+   that row. Its readable values count too, because a table row often has no fixed words. Otherwise a long
+   table would turn any text between its rows into another row.
+10. **Conflicts between places are not decided.** Adding a row is offered only if the rows of the shorter
+    place are all paired. If names differ, one of them is wrong, and Codec cannot know which.
 
 ## Try a variant of the template
 
@@ -115,6 +162,15 @@ pass that draft as `table` of the definition and match again. Keep the tool's
 - When the words after a text value are missing, its end is a guess. The first eight possible
   ends and the end of the content are tried.
 - Properties that name or refer to elements are reported and not changed.
-- A template with choices, repetitions, conditions inside it or computed values is
-  [matched](template-matching.md) exactly but not repaired. Repairs across alternatives and collections
-  follow in [#90](https://github.com/animanta/ml-collab-codec/issues/90).
+- A row without the field that decides the order is added at the end. If the value supplied for it
+  belongs elsewhere, the check afterwards reports the order as a conflict.
+- A missing table is added without rows. The next repair adds them.
+- Nested repetitions with nothing fixed between them can be divided in another way once a row is
+  added. The check afterwards then returns the conflict and further repairs.
+- New content can bring up an optional part that needs a further input. The call then names that
+  input.
+- Content that a stored repetition of the document shows is not edited, because one stored row
+  stands for all items.
+- Where the last part of a template is optional, only the repair that covers the most content is
+  returned.
+- Tables of 1,000 rows exceed the default limits. Raise `maxSteps` or search a smaller range.

@@ -150,8 +150,8 @@ its own collection.
 
 - [Matching](template-matching.md) takes everything that a repetition of the searched document
   shows, or nothing of it.
-- [Repair](template-repair.md) never changes or removes repeated content. This follows in
-  [#90](https://github.com/animanta/ml-collab-codec/issues/90).
+- [Repair](template-repair.md#optional-parts-alternatives-and-rows) adds and corrects rows of ordinary content. It never
+  changes what a stored repetition shows, because one stored row stands for all items.
 - One rename changes about 1,000 properties at most, so a field that is answered in more items cannot
   be renamed in one step.
 - A region inside repeated content, or inside an item's answer, cannot be isolated in place.

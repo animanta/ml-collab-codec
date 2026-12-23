@@ -68,7 +68,7 @@ function mayEnd(
   const unit = at < limit ? source.units[at] : undefined;
   return following.some((next) => {
     if (next.kind === "end") return at === source.units.length;
-    if (next.kind === "text") return unit === next.point;
+    if (next.kind === "text") return unit === next.points[0];
     if (next.kind === "element")
       return typeof unit === "object" && unit.kind === "element" && unit.row.tag === next.tag;
     // Nothing fixed follows, so only the content itself can say where a value ends.

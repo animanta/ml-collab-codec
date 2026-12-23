@@ -8,7 +8,9 @@ import { TAGS } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
 import type { MatchPlace, TemplateDefinition, TemplateMatch } from "./match-types.ts";
 import type { Budget, Extent } from "./match-state.ts";
-import type { Fact } from "./match-properties.ts";
+import type { Lesson } from "./lessons.ts";
+import type { Fact, KeyPair } from "./match-properties.ts";
+import type { MatchScopes } from "./match-scopes.ts";
 import type { OwnerReads } from "./owners.ts";
 import { Pattern } from "./pattern.ts";
 import { Places } from "./places.ts";
@@ -16,10 +18,21 @@ import { evaluateTemplate } from "./projection.ts";
 import { SequenceReader } from "./sequence.ts";
 import { pieceAt } from "./text-edges.ts";
 import type { Sequence } from "./units.ts";
+import { PartWeights } from "./weights.ts";
+
+export interface Explanation {
+  readonly match: TemplateMatch;
+  /** A reference that leads to the wrong element. */
+  readonly broken: ReturnType<typeof brokenKey>;
+  readonly keys: readonly KeyPair[];
+  readonly lesson: Lesson;
+  readonly scopes: MatchScopes;
+}
 
 /** A template prepared for one document, and what a way to divide the content says about it. */
 export class Explainer {
   readonly pattern: Pattern;
+  readonly weights: PartWeights;
   private readonly evaluator: Evaluator;
   private readonly requirements: Requirements;
 
@@ -30,6 +43,7 @@ export class Explainer {
   ) {
     const { table = places.table, region } = definition;
     this.pattern = new Pattern(table, host, region);
+    this.weights = new PartWeights(this.pattern);
     this.evaluator = new Evaluator(this.pattern, places, host, definition.inOrder ?? []);
     this.requirements = new Requirements(definition, this.pattern, host);
   }
@@ -52,14 +66,14 @@ export class Explainer {
     end: number,
     facts: readonly Fact[],
     budget: Budget,
-  ): { readonly match: TemplateMatch; readonly broken: ReturnType<typeof brokenKey> } {
+  ): Explanation {
     const { places, definition } = this;
     // Content directly inside an isolated region belongs to that region, not to the element around it.
     const { parent } = pieceAt(sequence, from) ?? { parent: sequence.owner };
     const { scope, base } = places.reader.scopesOf(parent);
     const document = definition.table === undefined || definition.table === places.table;
     const evaluated = this.evaluator.evaluate(facts, document ? base.values : {}, budget);
-    const { keys, known, outside, ...evaluation } = evaluated;
+    const { keys, known, outside, lesson, scopes, ...evaluation } = evaluated;
     const match: TemplateMatch = {
       definition,
       start: places.before(sequence, from),
@@ -75,7 +89,7 @@ export class Explainer {
         fact.kind === "paired" ? [{ template: fact.template, source: fact.source }] : [],
       ),
     };
-    return { match, broken: brokenKey(keys) };
+    return { match, broken: brokenKey(keys), keys, lesson, scopes };
   }
 }
 

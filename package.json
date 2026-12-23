@@ -42,6 +42,7 @@
     "build": "bun run clean && bun build ./src/index.ts --outdir ./dist --target browser --format esm --sourcemap=external && tsc -p tsconfig.build.json",
     "test:property": "PROPERTY_BUDGET_ALGEBRA=20000 PROPERTY_BUDGET_HISTORY=1000 PROPERTY_BUDGET_SCHEMA=5000 PROPERTY_BUDGET=2000 PROPERTY_STEPS=120 bun test tests/acceptance/mr-ot-generated.test.ts tests/acceptance/mr-ot-histories.test.ts tests/acceptance/mr-diff.test.ts tests/acceptance/mr-schema.test.ts tests/acceptance/r-simulation.test.ts tests/acceptance/q.test.ts tests/acceptance/r-composition.test.ts --timeout 1800000",
     "bench": "bun run scripts/bench.ts && prettier --write reports/benchmarks.md",
+    "bench:templates": "bun run scripts/template-search.ts && prettier --write reports/template-search.md",
     "ot:report": "bun run scripts/ot-report.ts && prettier --write reports/ot-pair-coverage.md",
     "probe:live": "bun run scripts/probe-live.ts",
     "test:mutation": "bun run scripts/mutation-report.ts && prettier --write reports/mutation-report.md"

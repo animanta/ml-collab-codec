@@ -48,8 +48,6 @@ export class Pattern {
   /** The root element of a whole document. */
   readonly root: Element | undefined;
   readonly sequence: Sequence;
-  /** Optional, repeated and computed parts, by the element that asks for them. */
-  readonly varying: readonly string[];
   private readonly reader: PatternReader;
   private readonly interfaces: Interfaces;
   /** Collections of the items that stand for any item. */
@@ -98,7 +96,7 @@ export class Pattern {
     this.condition = region === undefined ? undefined : this.reader.conditionOf(region);
     if (region !== undefined && this.units(this.sequence).length === 0)
       reject(region, "an empty region matches nothing");
-    this.varying = this.root === undefined ? this.vary(this.sequence) : this.varyIn(this.root);
+    this.readAll(this.sequence);
   }
 
   /** Regions that the template itself leaves out. */
@@ -106,30 +104,12 @@ export class Pattern {
     return this.reader.absent;
   }
 
-  /** Also reads all content once, so that every scope and region of the template is known. */
-  private vary(sequence: Sequence): string[] {
-    return this.units(sequence).flatMap((unit): string[] => {
-      switch (unit.kind) {
-        case "element":
-          return this.varyIn(unit);
-        case "optional":
-        case "repeat":
-          return [unit.site, ...this.vary(unit.content)];
-        case "choice":
-          return [unit.site, ...unit.alternatives.flatMap(({ content }) => this.vary(content))];
-        case "hole":
-          return unit.rule === undefined ? [] : [unit.rule.at];
-        case "pending":
-          return [unit.site];
-        default:
-          return [];
-      }
-    });
-  }
-
-  private varyIn({ bound, content }: Element): string[] {
-    const own = [...bound.values()].flatMap(({ rule }) => (rule === undefined ? [] : [rule.at]));
-    return [...own, ...this.vary(content)];
+  /** Read all content once, so that every scope and region of the template is known. */
+  private readAll(sequence: Sequence): void {
+    for (const unit of this.units(sequence))
+      if (unit.kind === "choice")
+        for (const { content } of unit.alternatives) this.readAll(content);
+      else if ("content" in unit && typeof unit.content === "object") this.readAll(unit.content);
   }
 
   /** The scope of the template that owns an input. */

@@ -219,11 +219,20 @@ export interface TemplateMismatch {
   readonly message: string;
 }
 
+/** What a search did, to judge its limits. */
+export interface SearchWork {
+  /** Complete divisions of the content that were compared with all conditions and values. */
+  readonly candidates: number;
+  /** Comparisons spent, out of `maxSteps`. */
+  readonly steps: number;
+}
+
 export interface TemplateMatches {
   /** In document order, then in the order of the definitions. None is preferred. */
   readonly matches: readonly TemplateMatch[];
   /** One entry for each definition without a match. */
   readonly mismatches: readonly TemplateMismatch[];
+  readonly work: SearchWork;
   /** The search stopped early at this definition and position. More matches may exist. */
   readonly exhausted?: {
     readonly limit: "matches" | "steps";

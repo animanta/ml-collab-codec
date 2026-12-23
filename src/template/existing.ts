@@ -11,7 +11,7 @@ export const variableOf = ({
 
 /** The existing item that a stretch of content shows, when it shows nothing else. */
 export function existingItem({ range }: Group): Repeated | undefined {
-  if (range === undefined) return undefined;
+  if (range === undefined || range.from === range.to) return undefined;
   const { sequence, from, to } = range;
   const at = (unit: number): Repeated | undefined =>
     unit < 0 || unit >= sequence.units.length ? undefined : pieceAt(sequence, unit)?.repeated;

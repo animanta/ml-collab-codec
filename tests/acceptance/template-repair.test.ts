@@ -399,7 +399,8 @@ test("T06 Tolerance and work limits bound the search and are disclosed", () => {
     '<p id="a">Payment is expected within 30 days</p><p id="b">Payment was due within 31 days</p><p id="z">Hello</p>',
   );
   expect(propose(source).repairs.map(({ rows }) => rows)).toEqual([["a"], ["b"]]);
-  expect(propose(source, { tolerance: 0.1 })).toEqual({ repairs: [] });
+  const strict = propose(source, { tolerance: 0.1 });
+  expect([strict.repairs, strict.exhausted]).toEqual([[], undefined]);
   expect(propose(source, { maxRepairs: 1 })).toMatchObject({
     repairs: [{ rows: ["a"] }],
     exhausted: { limit: "repairs", definition: "r", at: { parent: ROOT_ID, index: 2 } },

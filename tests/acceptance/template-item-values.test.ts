@@ -257,6 +257,9 @@ test("T06 A repair leaves repeated content between two passages in place", () =>
     within: ROOT_ID,
   });
   const blockers = repairs.flatMap(({ steps }) => steps.flatMap(({ blocker }) => blocker ?? []));
-  expect(blockers).toContainEqual({ at: ["m"], message: "repeated content is not repaired yet" });
+  expect(blockers).toContainEqual({
+    at: ["m"],
+    message: "one stored row shows this in every item, so it cannot be edited here",
+  });
   expect(repairs.some(({ rows }) => rows.includes("x"))).toBe(false);
 });

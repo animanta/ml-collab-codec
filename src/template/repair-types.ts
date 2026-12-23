@@ -3,6 +3,7 @@ import type {
   CapturedPart,
   ContentPosition,
   MatchOptions,
+  SearchWork,
   TemplateMatch,
   TemplateMatches,
 } from "./match-types.ts";
@@ -14,7 +15,7 @@ export interface RepairStep {
   readonly id: string;
   /**
    * - `wording`: replace, add or remove words of the fixed text.
-   * - `missing`: add an element that the template has and the content lacks.
+   * - `missing`: add an element, an optional part or a row that the content lacks.
    * - `extra`: remove something that the template has no place for.
    * - `value`: write the value of an input that is absent or unreadable here.
    * - `property`: change a property that the template fixes.
@@ -35,7 +36,15 @@ export interface RepairStep {
     readonly before?: JsonValue;
     readonly after?: JsonValue;
   };
-  /** Inputs without a known value. Supply them to `repairMatch` to accept the step. */
+  /**
+   * Position of the repeated item that the step belongs to, from the outermost collection inward.
+   * An item that no evidence pairs with another has -1.
+   */
+  readonly item?: readonly number[];
+  /**
+   * Inputs without a known value. Supply them to `repairMatch` to accept the step. An input of a
+   * repeated item has the path of its collection in front.
+   */
   readonly needs: readonly string[];
   /** Why this step cannot be accepted, with the elements involved. */
   readonly blocker?: { readonly at: readonly string[]; readonly message: string };
@@ -48,8 +57,10 @@ export interface RepairStep {
  */
 export interface TemplateRepair extends Omit<TemplateMatch, "fit"> {
   readonly steps: readonly RepairStep[];
-  /** Weight of the changes relative to the fixed content of the template. */
+  /** Weight of the changes relative to the fixed content that the template shows here. */
   readonly difference: number;
+  /** The largest `difference` of the search that found it. */
+  readonly tolerance: number;
 }
 
 export interface RepairOptions extends Pick<MatchOptions, "owners"> {
@@ -64,6 +75,7 @@ export interface RepairOptions extends Pick<MatchOptions, "owners"> {
 export interface TemplateRepairs {
   /** In document order, then in the order of the definitions. */
   readonly repairs: readonly TemplateRepair[];
+  readonly work: SearchWork;
   /** The search stopped early here. More repairs may exist. */
   readonly exhausted?: Omit<NonNullable<TemplateMatches["exhausted"]>, "limit"> & {
     readonly limit: "repairs" | "steps";
@@ -75,13 +87,15 @@ export interface RepairChoice {
   readonly accept?: readonly string[];
   /** Values for the inputs that the accepted steps need. */
   readonly values?: JsonObject;
+  /** Values for the repeated item that a step belongs to, by the `id` of the step and the field. */
+  readonly items?: Readonly<Record<string, JsonObject>>;
   readonly owners?: OwnerReads;
 }
 
 /** The same place, checked again after the accepted steps. */
 export interface RepairedContent {
-  /** Exact fits, ready for `linkMatch` or `copyMatch`. */
+  /** What fits now. One with `fit: "exact"` is ready for `linkMatch` or `copyMatch`. */
   readonly matches: readonly TemplateMatch[];
-  /** What still differs when nothing fits. */
+  /** What still differs when nothing fits, or when the only fits contradict themselves. */
   readonly repairs: readonly TemplateRepair[];
 }

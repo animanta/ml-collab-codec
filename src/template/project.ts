@@ -71,7 +71,7 @@ export class Projector {
   document(): ComponentNode {
     const row = this.table.get(ROOT_ID) ?? reject(ROOT_ID, "table has no root");
     const scope = this.resolver.resolve(ROOT_ID, []);
-    return this.node(row, scope, "", this.scope(scope, undefined));
+    return this.node(row, scope, "", this.scope(scope));
   }
 
   keyCrossings(root: ComponentNode): readonly Crossing[] {
@@ -84,7 +84,7 @@ export class Projector {
   };
 
   /** Render a scope and record it, keeping scopes in document order. */
-  private scope(resolved: Resolved, owner: TableNode | undefined): ContentItem[] {
+  private scope(resolved: Resolved, owner?: TableNode, prefix = ""): ContentItem[] {
     if (this.scopes.length >= MAX_INSTANCES)
       reject(owner?.id ?? ROOT_ID, "linked uses expand beyond the supported limit");
     const { instance, inputs, unused } = resolved;
@@ -98,10 +98,8 @@ export class Projector {
     const repeated = owner.tag === TAGS.use;
     const region = repeated ? this.resolver.reader.regionOf(owner) : owner;
     // An isolated region is shown in place, so only linked uses rename what they repeat.
-    const prefix = instance
-      .map((step) => (this.table.get(step)?.tag === TAGS.use ? `${step}/` : ""))
-      .join("");
-    const shown = joinText(this.render(children(this.table, region.id), resolved, prefix));
+    const inner = repeated ? `${prefix}${owner.id}/` : prefix;
+    const shown = joinText(this.render(children(this.table, region.id), resolved, inner));
     const content = repeated ? rekey(shown, this.host, `${owner.id}/`, this.replaced) : shown;
     this.scopes[index] = { ...base, region: region.id, content };
     return content;
@@ -124,7 +122,11 @@ export class Projector {
       case TAGS.region:
         return this.region(row, scope, prefix);
       case TAGS.use:
-        return this.scope(this.resolver.resolve(row.id, [...scope.instance, row.id], scope), row);
+        return this.scope(
+          this.resolver.resolve(row.id, [...scope.instance, row.id], scope),
+          row,
+          prefix,
+        );
       case TAGS.variable:
         return this.variable(row, scope, prefix);
       default:
@@ -135,7 +137,7 @@ export class Projector {
   private region(row: TableNode, scope: Resolved, prefix: string): ContentItem[] {
     const isolated = isIsolated(row);
     const items = isolated
-      ? this.scope(this.resolver.resolve(row.id, [...scope.instance, row.id]), row)
+      ? this.scope(this.resolver.resolve(row.id, [...scope.instance, row.id]), row, prefix)
       : this.render(children(this.table, row.id), scope, prefix);
     if (isolated || row.id === this.candidate)
       for (const item of items)

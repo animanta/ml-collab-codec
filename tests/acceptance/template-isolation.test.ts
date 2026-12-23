@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   ChangeBuilder,
+  ROOT_ID,
   TemplateAuthor,
   applyChanges,
   createAllocator,
@@ -70,6 +71,28 @@ test("T02 Localizing copies plain content and refuses content with variables of 
   const edited = draft(done, contract, (_author, builder) => builder.deleteNode("p"));
   expect(shown(projectTemplate(edited, contract), contract)).toContain("Body</p>");
   expect(sites(() => seal(slots('<templateVariable id="n" path="name" />')))).toEqual(["n"]);
+});
+
+test("T02 A region inside the answer of a linked use isolates, copies and repeats", () => {
+  const table = open(
+    '<contract id="c"><templateRegion id="t"><p id="p"><templateVariable id="v" path="days" type="integer" /></p><templateVariable id="s" path="body" type="content" /><templateVariable id="s2" path="body" type="content" /></templateRegion><templateUse id="u" region="t"><templateConnection id="k" path="days" to="limit" /><templateAnswer id="b" path="body"><templateRegion id="r"><p id="q">x <templateVariable id="w" path="days" /></p></templateRegion></templateAnswer></templateUse><deadline id="d" /><templateBinding id="bb" element="d" property="days" path="limit" /><templateAnswer id="x" path="limit" value="4" /></contract>',
+    contract,
+  );
+  const show = (current: Table) => shown(projectTemplate(current, contract), contract);
+  expect(sites(() => draft(table, contract, (author) => author.isolateRegion("r")))).toEqual([
+    "k",
+    "v",
+    "w",
+  ]);
+  const localize = ["days"];
+  const done = draft(table, contract, (author) => author.isolateRegion("r", { localize }));
+  // The same content appears twice, and each showing keeps IDs of its own.
+  expect(show(done)).toBe(show(table));
+  expect(show(done)).toContain('<p id="u/s/q">x 4</p><p id="u/s2/q">x 4</p>');
+  const copied = draft(table, contract, (author) =>
+    author.copyRegion(table, "r", ROOT_ID, 0, { localize }),
+  );
+  expect(show(copied).match(/x 4/g)).toHaveLength(3);
 });
 
 test("T02 Isolation refuses to lose a contract that no element of the region can carry", () => {

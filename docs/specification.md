@@ -1137,6 +1137,10 @@ none of them. The same place is then checked again. A repair keeps every existin
 answer, constraint and reference and creates no link. A step that cannot keep them names the
 elements in its way. A value that the content does not supply comes from the author.
 
+[Tools](template-tools.md) can take the values of a match directly or after a conversion. The host
+queries again after every result and decides about waiting, fallback, retries and
+termination. A query never starts work.
+
 ### Isolated regions
 
 [Isolated regions](template-regions.md) own their answers. No binding, linked

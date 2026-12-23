@@ -58,6 +58,7 @@ guides own their presentation and visual references.
 | [Template variables](template-variables.md)        | Marking values, inferred inputs, linked uses and previews                              |
 | [Matching](template-matching.md)                   | Finding a template in existing content, proposed values and guarded conversion         |
 | [Repairs](template-repair.md)                      | Content that almost fits a template, accepted step by step                             |
+| [Tools from matches](template-tools.md)            | Direct tool inputs, staged template sets, stale results and termination                |
 | [Conditions and decimals](template-conditions.md)  | Regions shown by typed conditions, pending results and exact decimals                  |
 | [Choices and computed values](template-choices.md) | Single and multiple selections, exact arithmetic and totals                            |
 | [Template regions](template-regions.md)            | Isolating, copying and moving regions with their own answers                           |

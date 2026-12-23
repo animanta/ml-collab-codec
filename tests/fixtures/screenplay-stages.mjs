@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import {
   Authority,
+  CollectionAuthor,
   fromTable,
+  matchTemplates,
   proposeRepairs,
   serializeDocument,
   templateValidator,
 } from "ml-collab-codec";
 import { join, submit } from "../../examples/lib/composition.mjs";
-import { ScreenplayHost, captionTool, readDialogue } from "../../examples/lib/screenplay-host.mjs";
+import { ScreenplayHost, captionTool, readScript } from "../../examples/lib/screenplay-host.mjs";
 import { open, schema } from "../../examples/lib/screenplay-templates.mjs";
 
 const voices = { ALICE: "voice-a", BOB: "voice-b" };
@@ -75,20 +77,16 @@ const scenarios = {
   directInput() {
     const { host } = studio();
     const before = save(host.table);
-    const { lines, others } = readDialogue(host.table, "s1", voices);
-    assert.deepEqual(
-      lines.map(({ speaker, text }) => [speaker, text]),
-      [
-        ["ALICE", "Wait."],
-        ["BOB", "Why?"],
-      ],
-    );
-    assert.deepEqual(others, [{ id: "d1", tag: "direction" }]);
-    for (const { match } of lines)
-      assert.deepEqual(
-        match.inputs.map(({ state }) => state),
-        ["proposed", "proposed"],
-      );
+    const { matches, entries, gaps } = readScript(host.table, "s1");
+    assert.deepEqual(gaps, []);
+    // One match explains the whole script. The direction keeps its place between the lines.
+    assert.equal(matches.length, 1);
+    assert.equal(matches[0].inputs[0].state, "proposed");
+    assert.deepEqual(entries, [
+      { kind: "line", speaker: "ALICE", text: "Wait." },
+      { kind: "direction", direction: "(She turns.)" },
+      { kind: "line", speaker: "BOB", text: "Why?" },
+    ]);
     const { job } = host.advance("s1");
     assert.deepEqual(job.args.dialogue, [
       { speaker: "ALICE", text: "Wait.", voice: "voice-a" },
@@ -99,32 +97,40 @@ const scenarios = {
 
   persistentInput() {
     const { host, client, alice, authority } = studio();
-    assert.throws(() => captionTool(host.table, "s1"), /l1 is not a stored dialogue element/);
+    assert.throws(() => captionTool(host.table, "s1"), /l1 is not a stored script/);
     const { answer } = service(15000);
     assert.equal(host.run("s1", answer).route, "done-joint");
-    const words = readDialogue(host.table, "s1").lines.map(({ text }) => text);
-    const { refused, group } = host.convertDialogue("s1");
+    const { entries } = readScript(host.table, "s1");
+    const { refused, group } = host.convertScript("s1");
     assert.equal(refused, false);
     const stored = open(save(host.table));
+    assert.equal([...stored.values()].filter(({ tag }) => tag === "templateCollection").length, 1);
+    const captions = captionTool(stored, "s1");
     assert.deepEqual(
-      captionTool(stored, "s1").map(({ speaker, text }) => [speaker, text]),
+      captions.map(({ speaker, text }) => [speaker, text]),
       [
         ["ALICE", "Wait."],
         ["BOB", "Why?"],
       ],
     );
-    assert.equal(stored.get("p1").children[1], "d1");
-    // The words are the same, so the takes still count and the plain route reads the same values.
-    const { lines, others } = readDialogue(host.table, "s1");
-    assert.deepEqual(
-      lines.map(({ text }) => text),
-      words,
-    );
-    assert.deepEqual(others, [{ id: "d1", tag: "direction" }]);
+    // Reading the stored script gives the same values, so the takes still count.
+    assert.deepEqual(readScript(stored, "s1").entries, entries);
     assert.equal(host.plan("s1").state, "complete");
-    client.undo(group);
+
+    // Stored lines have permanent IDs. Moving one keeps its ID and makes the takes outdated.
+    const [first, second] = captions;
+    client.transact((builder) =>
+      new CollectionAuthor(builder, schema, host.newId).moveItem(second.id, 0),
+    );
     assert.equal(submit(authority, client, [alice]).outcome, "applied");
+    assert.deepEqual(captionTool(host.table, "s1"), [second, first]);
+    assert.equal(host.plan("s1").state, "outdated");
+    for (const undone of [undefined, group]) {
+      client.undo(undone);
+      assert.equal(submit(authority, client, [alice]).outcome, "applied");
+    }
     assert.throws(() => captionTool(host.table, "s1"), /not a stored/);
+    assert.equal(host.plan("s1").state, "complete");
   },
 
   unexpectedDirection() {
@@ -150,16 +156,27 @@ const scenarios = {
     assert.deepEqual(repairs[0].values.second, { speaker: "BOB", text: "Why?" });
     // Only reported. The two smaller matches keep the direction where it is.
     assert.equal(save(host.table), before);
-    assert.equal(readDialogue(host.table, "s1").lines.length, 2);
+
+    // A template of lines alone finds two smaller runs, with the direction between them.
+    const lines = open(
+      `<screenplay id="t"><scene id="s" title="T"><script id="p"><templateRegion id="only"><templateRepeat id="each" over="lines">${part("line")}</templateRepeat></templateRegion></script></scene></screenplay>`,
+    );
+    const definition = { id: "only", table: lines, region: "only" };
+    const runs = matchTemplates(host.table, schema, [definition], { within: "p1" }).matches;
+    assert.deepEqual(
+      runs.map(({ start, end }) => [start.index, end.index]),
+      [
+        [0, 1],
+        [2, 3],
+      ],
+    );
   },
 
   missingVoice() {
     const { host, type } = studio({ known: { ALICE: "voice-a" } });
     const { answer } = service(100);
     const before = save(host.table);
-    const [, bob] = readDialogue(host.table, "s1", host.voices).lines;
-    assert.equal(bob.match.fit, "exact");
-    assert.deepEqual([bob.applicability.state, bob.applicability.pending], ["pending", ["voice"]]);
+    assert.equal(readScript(host.table, "s1").matches[0].fit, "exact");
     assert.deepEqual(host.run("s1", answer), { state: "blocked", voices: ["BOB"] });
     assert.deepEqual([host.jobs, save(host.table)], [[], before]);
     host.voices.BOB = "voice-b";
@@ -169,7 +186,7 @@ const scenarios = {
     type("l2", "CAROL — Why?");
     assert.deepEqual(host.plan("s1").voices, ["CAROL"]);
     type("l2", "Why?");
-    assert.deepEqual(host.plan("s1").lines, ["l2"]);
+    assert.deepEqual(host.plan("s1").gaps, ["l2"]);
   },
 
   durationLimit() {

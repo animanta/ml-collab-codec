@@ -34,32 +34,41 @@ const find = (nodes, id) => {
   return undefined;
 };
 
+const DIALOGUE = { id: "dialogue", table: catalog, region: "dialogue" };
+
 /**
- * The dialogue of a scene as ordered speaker and text pairs, read without editing the document.
- * `others` lists everything between the lines that is not dialogue, so nothing gets lost.
+ * The script of a scene as one ordered list of lines and directions, read without editing the
+ * document. `gaps` lists every row that the template does not explain, so nothing gets lost.
  */
-export function readDialogue(table, scene, voices = {}) {
+export function readScript(table, scene) {
   const script = childOf(table, scene, "script");
-  const definition = { id: "dialogue", table: catalog, region: "dialogue" };
-  const { matches, exhausted } = matchTemplates(table, schema, [definition], { within: script });
-  const lines = matches.map((match) => {
-    const { speaker, text } = match.values;
-    // Ask again with what the speech tool needs. The fit stays exact without a voice.
-    const voice = Object.hasOwn(voices, speaker) ? { voice: voices[speaker] } : {};
-    const [ready] = matchTemplates(
-      table,
-      schema,
-      [{ ...definition, requires: [{ path: "voice", type: "string" }], facts: voice }],
-      { at: match.start },
-    ).matches;
-    const source = match.identities[0].source;
-    return { source, speaker, text, ...voice, match, applicability: ready.applicability };
-  });
-  const spoken = new Set(lines.map(({ source }) => source));
-  const others = find(projectTemplate(table, schema).root.content, script)
-    .content.filter(({ id }) => !spoken.has(id))
-    .map(({ id, tag }) => ({ id, tag }));
-  return { script, lines, others, complete: exhausted === undefined };
+  const { matches, exhausted } = matchTemplates(table, schema, [DIALOGUE], { within: script });
+  const sources = matches.flatMap(({ identities }) => identities.map(({ source }) => source));
+  const gaps = find(projectTemplate(table, schema).root.content, script)
+    .content.map(({ id }) => id)
+    .filter((id) => !sources.includes(id));
+  return {
+    script,
+    matches,
+    entries: matches.flatMap(({ values }) => values.entries),
+    gaps,
+    // Two readings of the same rows would leave the dialogue undecided.
+    certain: exhausted === undefined && new Set(sources).size === sources.length,
+  };
+}
+
+/** Ask again with what the speech tool needs. A missing voice does not change the fit. */
+function missingVoices(table, { matches: [match], entries }, voices) {
+  const speakers = new Set(entries.flatMap(({ speaker }) => speaker ?? []));
+  const definitions = [...speakers].map((speaker) => ({
+    ...DIALOGUE,
+    id: speaker,
+    requires: [{ path: "voice", type: "string" }],
+    facts: Object.hasOwn(voices, speaker) ? { voice: voices[speaker] } : {},
+  }));
+  return matchTemplates(table, schema, definitions, { at: match.start })
+    .matches.filter(({ applicability }) => applicability.state !== "satisfied")
+    .map(({ definition }) => definition.id);
 }
 
 /** Coordinates tools for one document. It owns jobs, retries, budgets and the choice of route. */
@@ -79,15 +88,18 @@ export class ScreenplayHost {
   /** What the current document and voices call for. Starts nothing and writes nothing. */
   plan(scene) {
     const { table } = this;
-    const { script, lines, others, complete } = readDialogue(table, scene, this.voices);
-    if (!complete) return { state: "incomplete", reason: "search limit" };
-    const unread = others.filter(({ tag }) => tag === "line");
-    const silent = lines.filter(({ applicability }) => applicability.state !== "satisfied");
-    if (unread.length > 0) return { state: "blocked", lines: unread.map(({ id }) => id) };
-    if (silent.length > 0)
-      return { state: "blocked", voices: [...new Set(silent.map(({ speaker }) => speaker))] };
-    if (lines.length === 0) return { state: "blocked", lines: [] };
-    const dialogue = lines.map(({ speaker, text, voice }) => ({ speaker, text, voice }));
+    const read = readScript(table, scene);
+    const { script, entries, gaps, certain } = read;
+    if (!certain) return { state: "undecided", reason: "the script has no single reading" };
+    const lines = entries.filter(({ kind }) => kind === "line");
+    if (gaps.length > 0 || lines.length === 0) return { state: "blocked", gaps };
+    const unvoiced = missingVoices(table, read, this.voices);
+    if (unvoiced.length > 0) return { state: "blocked", voices: unvoiced };
+    const dialogue = lines.map(({ speaker, text }) => ({
+      speaker,
+      text,
+      voice: this.voices[speaker],
+    }));
     const basis = createHash("sha256").update(canonicalJson(dialogue)).digest("hex");
     const takes = childOf(table, scene, "takes");
     const at = { parent: scene, index: table.get(scene).children.indexOf(takes) };
@@ -112,7 +124,7 @@ export class ScreenplayHost {
         facts: { basis },
       }));
       const found = matchTemplates(table, schema, definitions, { at });
-      if (found.exhausted !== undefined) return { state: "incomplete", reason: "search limit" };
+      if (found.exhausted !== undefined) return { state: "undecided", reason: "search limit" };
       mismatches = [...mismatches, ...found.mismatches];
       const [match] = found.matches;
       if (match === undefined) continue;
@@ -214,30 +226,32 @@ export class ScreenplayHost {
     }
   }
 
-  /** Store the dialogue as persistent elements, for a tool that cannot use plain values. */
-  convertDialogue(scene) {
-    const { script, lines } = readDialogue(this.table, scene);
-    const plain = lines.filter(({ match }) =>
-      match.inputs.every(({ state }) => state === "proposed"),
+  /** Store the script as one ordered collection, for a tool that cannot use plain values. */
+  convertScript(scene) {
+    const { script, matches, gaps } = readScript(this.table, scene);
+    const [match] = matches;
+    if (matches.length !== 1 || gaps.length > 0) return { refused: true };
+    return this.write({ rows: [script] }, (builder) =>
+      copyMatch(builder, schema, this.newId, match),
     );
-    return this.write({ rows: [script] }, (builder) => {
-      for (const { match } of plain) copyMatch(builder, schema, this.newId, match);
-    });
   }
 }
 
-/** A tool that works on stored dialogue elements and refuses lines that are only text. */
+/** A tool that captions stored lines by their permanent IDs. It cannot use plain text. */
 export function captionTool(table, scene) {
-  const script = table.get(childOf(table, scene, "script"));
-  const scopes = new Map(
-    projectTemplate(table, schema).scopes.map((scope) => [scope.instance.join("/"), scope]),
-  );
-  return script.children
-    .filter((id) => table.get(id).tag !== "direction")
-    .map((id) => {
-      const inputs = scopes.get(id)?.inputs;
-      if (inputs === undefined) throw new Error(`${id} is not a stored dialogue element`);
-      const { speaker, text } = Object.fromEntries(inputs.map(({ path, value }) => [path, value]));
-      return { id, speaker, text };
+  const { children } = table.get(childOf(table, scene, "script"));
+  const { scopes } = projectTemplate(table, schema);
+  const at = (...instance) =>
+    scopes.find((scope) => canonicalJson(scope.instance) === canonicalJson(instance));
+  return children.flatMap((region) => {
+    const items = at(region)?.inputs.find(({ path }) => path === "entries")?.items;
+    if (items === undefined) throw new Error(`${region} is not a stored script`);
+    return items.flatMap((id) => {
+      const { inputs } = at(region, id);
+      const { kind, speaker, text } = Object.fromEntries(
+        inputs.map(({ path, value }) => [path, value]),
+      );
+      return kind === "line" ? [{ id, speaker, text }] : [];
     });
+  });
 }

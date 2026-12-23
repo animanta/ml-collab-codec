@@ -21,12 +21,24 @@ A query starts no work. The host starts a job only after it has read the result.
 
 ## Give a tool its inputs
 
-A tool that takes plain values gets `match.values`. Nothing is written, and the values stay
-proposals. For “ALICE — Wait.” and “BOB — Why?” the speech tool gets two ordered pairs.
+The dialogue template repeats a choice between a line and a direction, so one match explains the
+whole script. A tool that takes plain values gets `match.values`:
+
+```js
+[
+  { kind: "line", speaker: "ALICE", text: "Wait." },
+  { kind: "direction", direction: "(She turns.)" },
+  { kind: "line", speaker: "BOB", text: "Why?" },
+];
+```
+
+Nothing is written, and the values stay proposals. The host gives the lines to the speech tool in
+this order.
 
 A tool that works on stored elements needs a conversion first. `copyMatch` or `linkMatch`
-stores the dialogue in one undoable step. The words stay the same, so takes made earlier
-still count.
+stores the script as one ordered [collection](template-collections.md) in one undoable step. Each
+line gets a permanent ID that moving it does not change. The words stay the same, so takes made
+earlier still count.
 
 What the template does not recover, such as a voice, comes from the host:
 
@@ -38,9 +50,10 @@ const facts = { voice: voices[speaker] };
 Without a voice the fit is still `exact`, but `applicability` is `pending`, and the host does not
 record. Adding the voice needs no edit to the script.
 
-Rows that no match covers are listed. The host accepts a stage direction there and stops for a
-line that names no speaker. If a template has no place for a direction,
-[`proposeRepairs`](template-repair.md) reports it with its position.
+The host lists every row that no match covers and stops, for example at a line that names no
+speaker. A template of lines alone would end at a direction and match again after it.
+[`proposeRepairs`](template-repair.md) reports a direction that a template with a fixed
+number of lines has no place for, with its position.
 
 ## Choose the next step
 
@@ -101,7 +114,7 @@ The tests named T07 in `template-screenplay.test.ts` hold the evidence.
 
 ## Limits
 
-- The dialogue is matched one line at a time and stored as one isolated copy for each line. One
-  match for a run of lines and an ordered collection are possible since
-  [#87](https://github.com/animanta/ml-collab-codec/issues/87), and this host does not use them yet.
+- A script in several parts, for example half stored and half plain, can be read but not converted
+  in one step.
+- The guards of one edit cover at most 1024 reads. A very long script has to be split into scenes.
 - The host keeps its jobs in memory. A real one has to store them.

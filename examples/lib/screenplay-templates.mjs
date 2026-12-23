@@ -53,13 +53,13 @@ function stage(name, tags, when) {
 }
 
 /**
- * The host's own document of templates. The limit for joint generation is a condition stored on
- * its region, so Codec evaluates it against the recorded duration.
+ * The host's own document of templates. A script is one ordered collection of lines and
+ * directions, so a direction keeps its place. The dialogue template is written without line
+ * breaks, because white space between its text elements would be part of it. The limit for
+ * joint generation is a condition stored on its region, so Codec evaluates it.
  */
 export const catalog = open(`<screenplay id="catalog"><scene id="stages" title="Stages">
-  <script id="patterns">
-    <templateRegion id="dialogue" name="dialogue"><line id="spoken"><templateVariable id="speaker" path="speaker">${json({ contract: { pattern: "^[A-Z][A-Z ]*$" } })}</templateVariable> — <templateVariable id="said" path="text" /></line></templateRegion>
-  </script>
+  <script id="patterns"><templateRegion id="dialogue" name="dialogue"><templateRepeat id="script" over="entries"><templateChoice id="kind" path="kind" select="one"><templateRegion id="line" option="line"><line id="spoken"><templateVariable id="speaker" path="speaker">${json({ contract: { pattern: "^[A-Z][A-Z ]*$" } })}</templateVariable> — <templateVariable id="said" path="text" /></line></templateRegion><templateRegion id="direction" option="direction"><direction id="shown"><templateVariable id="action" path="direction" /></direction></templateRegion></templateChoice></templateRepeat></templateRegion></script>
   ${stage("unrecorded", [])}
   ${stage("joint", ["audio"], { atMost: [{ read: "duration" }, { value: 15000 }] })}
   ${stage("recorded", ["audio"])}

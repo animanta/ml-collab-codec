@@ -38,8 +38,8 @@ assert.equal(host.run("long", service).route, "done-synced");
 console.log(calls.join("\n"));
 
 // The speech tool took plain values. A tool that needs stored elements has to wait for them.
-assert.throws(() => captionTool(host.table, "short"), /not a stored dialogue element/);
-host.convertDialogue("short");
+assert.throws(() => captionTool(host.table, "short"), /not a stored script/);
+host.convertScript("short");
 assert.deepEqual(
   captionTool(host.table, "short").map(({ speaker, text }) => `${speaker}: ${text}`),
   ["ALICE: Wait.", "BOB: Why?"],

@@ -11,7 +11,7 @@ import type { TemplateRead } from "./expression.ts";
 import { reject } from "./format.ts";
 import { resolveReference } from "./host-contract.ts";
 import { contractAt, inferInterface } from "./interface.ts";
-import type { Interface } from "./interface.ts";
+import type { Interface, ItemInterface } from "./interface.ts";
 import { bind } from "./reach.ts";
 import { pathOf, prop } from "./rows.ts";
 import type { ScopeReader } from "./scope.ts";
@@ -74,6 +74,14 @@ export class Interfaces {
         modelAt(model, level),
       );
     return model;
+  }
+
+  /** Content written into an item's answer can hold variables that only this item has. */
+  item(shared: ItemInterface, id: string, document: () => Interface): Interface {
+    const own = this.reader.contributions(id);
+    return own.length === 0
+      ? shared.model
+      : this.infer([...shared.uses, ...own], [...shared.repeats, id], document);
   }
 
   /** The scope and the items of every collection below it. */

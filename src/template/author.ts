@@ -51,7 +51,7 @@ export class TemplateAuthor {
     /** Lets a further use of a shared value be compared with it. See `resolveOwners`. */
     private readonly owners?: OwnerReads,
   ) {
-    this.store = new AnswerStore(builder, newId);
+    this.store = new AnswerStore(builder, schema, newId);
   }
 
   /** Turn selected text into a variable. The text becomes the current answer. */

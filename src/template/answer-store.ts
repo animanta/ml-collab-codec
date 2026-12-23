@@ -6,6 +6,7 @@ import { ROOT_ID, textOf } from "../core/table.ts";
 import type { TableNode } from "../core/table.ts";
 import type { JsonObject, JsonValue } from "../core/types.ts";
 import { isJsonObject } from "../core/types.ts";
+import { mergesAsProse } from "./answer-contract.ts";
 import { answerText, assign, scalarText } from "./answers.ts";
 import { TAGS, reject, within } from "./format.ts";
 import { scopeOwner } from "./isolation.ts";
@@ -32,6 +33,7 @@ export interface Authoring {
 export class AnswerStore {
   constructor(
     private readonly builder: ChangeBuilder,
+    private readonly schema: TemplateSchema,
     private readonly newId: () => string,
   ) {}
 
@@ -102,14 +104,16 @@ export class AnswerStore {
       return;
     }
     const id = whole?.id ?? this.addAnswer(scope, path, {});
-    const text = typeof value === "string" ? value : undefined;
+    const prose =
+      typeof value === "string" && mergesAsProse(this.builder.current(), this.schema, scope, path);
+    const text = prose ? value : undefined;
     const scalar = text === undefined ? scalarText(value) : undefined;
     this.builder.set(id, "value", scalar);
     this.builder.set(id, "data", text === undefined && scalar === undefined ? value : undefined);
     this.writeText(id, text ?? "");
   }
 
-  /** Text answers keep distant concurrent edits. Other scalars are replaced as one value. */
+  /** Prose keeps distant concurrent edits. Any other scalar is replaced as one value. */
   private writeText(id: string, text: string): void {
     const row = this.row(id);
     const [run, ...rest] = row.children;

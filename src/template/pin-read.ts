@@ -85,7 +85,7 @@ class Extraction {
     const { table, schema, region, draft, newId } = this;
     const home = scopeOwner((id) => table.get(id), region);
     if (!isIsolated(table.get(region))) {
-      new AnswerStore(draft, newId).collectBindings(region);
+      new AnswerStore(draft, schema, newId).collectBindings(region);
       draft.set(region, "isolated", true);
       collectPins(draft, schema, newId, region);
     }

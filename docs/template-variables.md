@@ -128,7 +128,10 @@ rows before these rules were settled. Tests named T01 and T03 hold the evidence.
    as an integer while "030" and "thirty" are reported with both sites.
 2. **Answer.** A number is one atomic `value`. The prototype showed why: when
    two people replaced the text "30" with "45" and "60" at once, character
-   merging produced "4560", a valid but wrong integer. Text answers remain
+   merging produced "4560", a valid but wrong integer. The same holds for text with a
+   fixed form: an exact decimal, or a contract with `enum`, `const`, `pattern` or
+   any other fact beyond a length. `setAnswer` replaces such a text as a whole, and a second
+   person who enters a different value meanwhile gets a conflict. Prose answers remain
    text runs and keep concurrent edits. Selected words move into the answer
    with their run, so an edit made meanwhile is kept.
 3. **Connected inputs.** A connection is stored without needing an answer.

@@ -55,7 +55,7 @@ export function isolateRegion(
     reject([region, home], "a region inside a repetition or an item cannot be isolated");
   const scope = projector.resolved(home) ?? reject(region, "this region is never shown");
 
-  new AnswerStore(builder, newId).collectBindings(region);
+  new AnswerStore(builder, schema, newId).collectBindings(region);
   builder.set(region, "isolated", true);
   collectPins(builder, schema, newId, region);
   const reader = new ScopeReader(builder.current(), schema.host);

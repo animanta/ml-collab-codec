@@ -89,7 +89,8 @@ A host declares an exact decimal as `{ type: "string", "x-decimal": true }`. An
 author can declare one in the `contract` of a variable. The text needs plain
 digits with an optional minus sign and fraction, at most 100 characters. Exponents,
 separators and extra leading zeros are refused. The digits stay as written, so
-`10.50` keeps its zero and equals `10.5`.
+`10.50` keeps its zero and equals `10.5`. An amount is [replaced as a whole](template-variables.md#format-decisions),
+so two amounts entered at once never mix.
 
 Integers and decimals compare exactly with each other. Text in a condition counts
 as a decimal only beside a decimal input.

@@ -88,17 +88,9 @@ export class Resolver {
   private items(row: TableNode, shared: ItemInterface, holder: Resolved): Collection {
     const common = this.interfaces.rules(shared.repeats);
     const items = children(this.reader.table, row.id).map((item) => {
-      // Content written into an item's answer can hold variables that only this item has.
       const own = this.reader.contributions(item.id);
       const rules = own.length === 0 ? common : this.interfaces.rules([...shared.repeats, item.id]);
-      const model =
-        own.length === 0
-          ? shared.model
-          : this.interfaces.infer(
-              [...shared.uses, ...own],
-              [...shared.repeats, item.id],
-              () => holder.base.model,
-            );
+      const model = this.interfaces.item(shared, item.id, () => holder.base.model);
       const site = { id: item.id, instance: [...holder.instance, item.id], holder };
       return this.build(site, model, rules, this.reader.allBindings());
     });

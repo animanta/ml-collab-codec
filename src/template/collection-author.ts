@@ -52,7 +52,7 @@ export class CollectionAuthor {
     private readonly newId: () => string,
     private readonly owners?: OwnerReads,
   ) {
-    this.store = new AnswerStore(builder, newId);
+    this.store = new AnswerStore(builder, schema, newId);
   }
 
   /**

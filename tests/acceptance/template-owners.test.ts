@@ -49,10 +49,15 @@ const invoice = open(
 
 const link = (table: Table): string => ids(table, "templateOwner")[0] ?? "";
 
-async function linkedLetter(owner = directory(), path = "name", field = "person.name") {
+async function linkedLetter(
+  owner = directory(),
+  source = letter("name"),
+  path = "name",
+  field = "person.name",
+) {
   const pin = owner.pin(field);
   const { table } = await share(
-    letter(path),
+    source,
     contract,
     owner.as(true),
     (author) => author.link([], path, pin),
@@ -251,7 +256,7 @@ test("T02 A pin survives owner edits until the owner's history can no longer rec
 });
 
 test("T02 Type conflicts name both sites without reading the owner, and bad values never replace a pin", async () => {
-  const { owner, table } = await linkedLetter(directory(), "rate", "person.rate");
+  const { owner, table } = await linkedLetter(directory(), letter("rate"), "rate", "person.rate");
   // Untyped prose takes the recorded type of the owner.
   expect(projectTemplate(table, contract).scopes[0]?.inputs[0]?.contract).toEqual({
     type: "number",
@@ -435,6 +440,24 @@ test("T02 A shared member keeps its owner inside a partly local object", async (
     type: "string",
     instance: [],
   });
+});
+
+test("T02 A condition on a value the reader may not see stays pending", async () => {
+  const { owner, table } = await linkedLetter(
+    directory(),
+    open(
+      '<contract id="c"><templateRegion id="g"><script type="application/json">{"when":{"equals":[{"read":"name"},{"value":"Ada Lovelace"}]}}</script><p id="p">Hello</p></templateRegion></contract>',
+      contract,
+    ),
+  );
+  const state = async (mayRead: boolean) => {
+    const reads = await resolveOwners(table, owner.as(mayRead));
+    const { scopes, complete } = projectTemplate(table, contract, reads);
+    return [scopes[0]?.conditions[0]?.state, complete];
+  };
+  expect(await state(true)).toEqual(["met", true]);
+  // Neither the text nor its absence may tell the reader what the owner answered.
+  expect(await state(false)).toEqual(["pending", false]);
 });
 
 test("T01 Renaming a shared input keeps its owner and refuses to rename the owner's members", async () => {

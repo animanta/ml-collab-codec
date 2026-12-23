@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { inspectAcceptance } from "../../scripts/lib/acceptance-status.ts";
+import { inspectAcceptance, inspectTemplates } from "../../scripts/lib/acceptance-status.ts";
 
 const ids = ["C01", "S03"];
 const complete = [
@@ -77,4 +77,28 @@ test("completion guard counts remediation MR IDs like baseline IDs", () => {
   expect(inspectAcceptance(["MR11", "MR12"], sources, true)).toContain(
     "MR12: no active literal baseline test.",
   );
+});
+
+test("template coverage reports missing targets independently of baseline coverage", () => {
+  const sources = [...complete, { path: "binding.test.ts", source: 'test("T01 capture", check);' }];
+  const spec = "- **T01** Capture\n- **T02** Copy";
+  const report = inspectTemplates(spec, sources);
+  expect(report.missing).toEqual(["T02"]);
+  expect(report.covered).toEqual(["T01"]);
+  expect(report.problems).toEqual([]);
+  expect(inspectAcceptance(ids, sources, true)).toEqual([]);
+});
+
+test("template inventory rejects unknown, duplicate and absent targets", () => {
+  const sources = [{ path: "extra.test.ts", source: 'test("T03 unknown", check);' }];
+  const report = inspectTemplates("- **T01** A\n- **T01** B", sources);
+  expect(report.problems).toHaveLength(2);
+  expect(inspectTemplates("", []).problems).toHaveLength(1);
+});
+
+test("pending or callback-less template tests leave targets uncovered", () => {
+  const source =
+    'test.skip("T01 skip", check); it("T02 pending"); test.only("T03 focused", check);';
+  const spec = "- **T01** A\n- **T02** B\n- **T03** C";
+  expect(inspectTemplates(spec, [{ path: "x", source }]).missing).toEqual(["T01", "T02", "T03"]);
 });

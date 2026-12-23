@@ -320,9 +320,11 @@ is unacceptable. All baseline tests and the extended test suite must actually pa
 
 These target scenarios extend the C21–C25 regression baseline. Run the
 [dialogue and staged generation examples](design/document-derived-templates.md)
-through public APIs with deterministic host results. T IDs identify target
-scenarios. `acceptance:check` does not count them yet, so a passing check says
-nothing about their delivery.
+through public APIs with deterministic host results. Use the [worked examples](design/template-examples.md) across the existing
+scenarios. Name active acceptance tests with a literal T ID, following the
+baseline convention. `bun run acceptance:check` reports missing T IDs during
+development. Require `bun run acceptance:check --require-templates` for
+template completion. Named tests alone cannot establish behavioral coverage.
 
 - **T01** Mark an existing paragraph and a structured row in two host schemas. Infer
   nested fields from dotted paths. Edit one declaration, diagnose incompatible
@@ -338,7 +340,7 @@ nothing about their delivery.
   change one value and verify both views by item ID. Exercise empty collections,
   single and multiple selections, dormant answers and computed dependencies.
 - **T05** Derive the same ordered dialogue inputs by manual markup and by matching.
-  Reproject exact captures. Preserve overlapping alternatives, conflicting uses,
+  Reproject exact captures. Match existing unresolved bindings without flattening them. Preserve overlapping alternatives, conflicting uses,
   ambiguous repeated rows and pending constraints. Report exhausted search.
 - **T06** Preview wording repairs and unmatched content separately from binding edits.
   Discard leaves the source unchanged. Revalidate a subset, reject stale writes

@@ -1,7 +1,7 @@
 import { access, readFile, readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { inspectAcceptance } from "./lib/acceptance-status.ts";
+import { inspectAcceptance, inspectTemplates } from "./lib/acceptance-status.ts";
 import type { TestSource } from "./lib/acceptance-status.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -34,6 +34,16 @@ async function main(): Promise<void> {
     }
   }
   const problems = inspectAcceptance(ids, sources, hasEntry);
+  const { covered, missing, problems: inventoryErrors } = inspectTemplates(spec, sources);
+  problems.push(...inventoryErrors);
+  console.log(
+    `Template scenarios with named tests: ${covered.length}/${covered.length + missing.length}.`,
+  );
+  if (missing.length > 0) {
+    const message = `Template coverage incomplete. Missing tests: ${missing.join(", ")}.`;
+    if (process.argv.includes("--require-templates")) problems.push(message);
+    else console.log(message);
+  }
   if (problems.length > 0) {
     console.error(
       "Acceptance incomplete:\n" + problems.map((problem) => `- ${problem}`).join("\n"),

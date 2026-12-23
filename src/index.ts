@@ -274,19 +274,17 @@ export type { ConvertedMatch } from "./template/link.ts";
 export { expandUse } from "./template/expand.ts";
 export { contentReads } from "./template/recheck.ts";
 export type {
+  TemplateComputation,
   TemplateCondition,
   TemplateInput,
   TemplateInputAddress,
 } from "./template/resolved.ts";
-export { evaluateCondition } from "./template/expression.ts";
-export type {
-  ConditionInput,
-  ConditionResult,
-  TemplateExpression,
-  TemplateRead,
-} from "./template/expression.ts";
+export { computeValue, evaluateCondition } from "./template/evaluator.ts";
+export type { ComputedResult, ConditionInput, ConditionResult } from "./template/evaluator.ts";
+export type { TemplateExpression, TemplateRead } from "./template/expression.ts";
 export type { IsolationChoice } from "./template/isolate.ts";
 export { TemplateAuthor } from "./template/author.ts";
+export type { ChoiceUse, TemplateAlternative } from "./template/author-derive.ts";
 export type { TextRange, VariableUse } from "./template/author.ts";
 export { templateValidator } from "./template/admission.ts";
 export { planTemplateRename } from "./template/rename.ts";

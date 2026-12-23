@@ -9,8 +9,8 @@ import type { JsonObject } from "../core/types.ts";
 import { isJsonObject } from "../core/types.ts";
 import { TemplateError, contractProblem, reject, within } from "./format.ts";
 import type { TemplateDiagnostic } from "./format.ts";
-import { hasType } from "./scope.ts";
-import type { Contribution } from "./scope.ts";
+import { hasType } from "./contribution.ts";
+import type { Contribution } from "./contribution.ts";
 
 /** The typed inputs of one scope, inferred from its uses. */
 export interface Interface {

@@ -1,4 +1,3 @@
-import { readPath } from "../composition/native.ts";
 import { DOCUMENT_LIMITS, normalizeDocument } from "../core/document-check.ts";
 import { publicId } from "../core/supplied.ts";
 import type { SchemaProfile } from "../core/schema.ts";
@@ -7,24 +6,19 @@ import type { Table, TableNode } from "../core/table.ts";
 import type { ComponentNode, ContentItem, JsonValue } from "../core/types.ts";
 import { scalarText } from "./answers.ts";
 import { hiddenRegion, joinText, rekey, withoutHidden, withoutPlaceholders } from "./content.ts";
-import { evaluate, readsOf } from "./expression.ts";
-import type { ConditionResult, TemplateRead } from "./expression.ts";
+import { evaluate } from "./evaluator.ts";
+import type { ConditionResult } from "./evaluator.ts";
+import type { TemplateRead } from "./expression.ts";
 import { TAGS, reject } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
 import type { OwnerReads } from "./owners.ts";
-import { markLive, ownerOf } from "./resolved.ts";
-import type {
-  BoundNode,
-  Resolved,
-  Slot,
-  TemplateCondition,
-  TemplateInput,
-  TemplateInputAddress,
-} from "./resolved.ts";
+import { addresses, available, markLive, missingAnswers, sourcesOf } from "./resolved.ts";
+import type { BoundNode, Resolved, Slot, TemplateCondition, TemplateInput } from "./resolved.ts";
 import { Resolver } from "./resolve.ts";
 import { isIsolated, keyCrossings, refuseCrossings } from "./isolation.ts";
-import { ScopeReader, pathOf, prop } from "./scope.ts";
 import type { Crossing } from "./isolation.ts";
+import { pathOf, prop } from "./rows.ts";
+import { ScopeReader } from "./scope.ts";
 
 /** Bounds nested linked uses, whose expansion can grow faster than the document. */
 const MAX_INSTANCES = 10_000;
@@ -71,8 +65,6 @@ export class Projector {
   readonly bound: BoundNode[] = [];
   /** Isolated regions that directly contain a projected node, innermost first. */
   private readonly isolated = new Map<ComponentNode, string[]>();
-  /** What `from: "document"` reads: the document, or the isolated region being rendered. */
-  private base: Resolved | undefined;
   private readonly showing = new Set<Slot>();
   /** Whether the content being rendered is shown. */
   private state: ConditionResult["state"] = "met";
@@ -115,7 +107,6 @@ export class Projector {
       reject(owner?.id ?? ROOT_ID, "linked uses expand beyond the supported limit");
     const dormant = this.state === "unmet";
     if (owner === undefined) {
-      this.base = scope;
       this.rendered.push({ scope, dormant });
       return this.render(children(this.table, ROOT_ID), scope, "");
     }
@@ -125,10 +116,7 @@ export class Projector {
     this.rendered.push(record);
     // An isolated region is shown in place, so only linked uses rename what they repeat.
     const inner = repeated ? `${prefix}${owner.id}/` : prefix;
-    const { base } = this;
-    if (isIsolated(region)) this.base = scope;
     const shown = joinText(this.region(region, scope, inner));
-    this.base = base;
     const content = repeated ? rekey(shown, this.host, `${owner.id}/`, this.replaced) : shown;
     record.content = content;
     return content;
@@ -156,35 +144,27 @@ export class Projector {
   }
 
   private condition(row: TableNode, scope: Resolved): ConditionResult["state"] {
-    const expression = this.resolver.reader.condition(row.id);
+    const expression = this.resolver.reader.expression(row.id);
     if (expression === undefined) return "met";
-    const source = ({ from }: TemplateRead): Resolved =>
-      from === undefined ? scope : (this.base ?? scope);
-    const { state, waitingFor } = evaluate(
+    const source = ({ from }: TemplateRead): Resolved => (from === undefined ? scope : scope.base);
+    const { result, skipped } = evaluate(
       expression,
       (read) => this.resolver.fact(read, source(read)),
       row.id,
     );
     const dormant = this.state === "unmet";
-    const reads = readsOf(expression);
-    const addresses = (list: readonly TemplateRead[]): TemplateInputAddress[] => {
-      const owners = list.map((read) => ownerOf(source(read), read.read));
-      return [...new Map(owners.map((owner) => [JSON.stringify(owner), owner])).values()];
-    };
-    if (!dormant)
-      for (const read of reads)
-        if (waitingFor.includes(read) || readPath(source(read).values, read.read) !== undefined)
-          markLive(source(read), read.read);
+    const { reads, live, waiting } = sourcesOf(expression, result, skipped, source);
+    if (!dormant) for (const read of live) markLive(read.scope, read.path);
     // Content that is shown twice evaluates its regions twice in the scope that owns it.
     const earlier = scope.conditions.get(row.id);
     scope.conditions.set(row.id, {
       region: row.id,
-      state,
+      state: result.state,
       reads: addresses(reads),
-      waitingFor: addresses(waitingFor),
+      waitingFor: missingAnswers(waiting),
       dormant: dormant && earlier?.dormant !== false,
     });
-    return state;
+    return result.state;
   }
 
   /** Uses are known only after the whole document has been rendered. */
@@ -208,7 +188,8 @@ export class Projector {
     return this.rendered.every(({ scope }) =>
       [...scope.live].every((path) => {
         const state = scope.inputs.get(path)?.state;
-        return state !== "unavailable" && (state !== "unanswered" || !scope.needed.has(path));
+        const open = state === "unanswered" || state === "pending";
+        return state !== "unavailable" && (!open || !scope.needed.has(path));
       }),
     );
   }
@@ -232,7 +213,10 @@ export class Projector {
       case TAGS.answer:
       case TAGS.binding:
       case TAGS.owner:
+      case TAGS.computed:
         return [];
+      case TAGS.choice:
+        return this.render(children(this.table, row.id), scope, prefix);
       case TAGS.region:
         return isIsolated(row)
           ? this.scope(this.resolver.resolve(row.id, [...scope.instance, row.id]), row, prefix)
@@ -302,10 +286,6 @@ export class Projector {
       content: joinText(content ?? this.render(children(this.table, row.id), scope, prefix)),
     };
   }
-}
-
-function available({ state }: Pick<TemplateInput, "state">): boolean {
-  return state !== "unanswered" && state !== "unavailable";
 }
 
 /**

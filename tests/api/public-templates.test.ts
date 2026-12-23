@@ -30,6 +30,7 @@ import {
   TemplateError,
   defineTemplateSchema,
   OwnerAuthor,
+  computeValue,
   evaluateCondition,
   previewTemplateImpact,
   readOwner,
@@ -63,7 +64,11 @@ import type {
   CompositionOptions,
   CompositionPath,
   CompositionResult,
+  ChoiceUse,
+  ComputedResult,
   ConditionInput,
+  TemplateAlternative,
+  TemplateComputation,
   ConditionResult,
   GuardedAction,
   IsolationChoice,
@@ -388,4 +393,39 @@ test("Public matching types describe proposals, conflicts and conversions", () =
   expect(projectTemplate(builder.current(), schema).root.content).toEqual(
     projectTemplate(table, schema).root.content ?? [],
   );
+});
+
+test("Public choice and computed types describe what an author adds and a host reads", () => {
+  const price: ConditionInput = { contract: { type: "string", "x-decimal": true }, value: "2.50" };
+  const double: TemplateExpression = { multiply: [{ read: "price" }, { value: 2 }] };
+  const result: ComputedResult = computeValue(double, () => price);
+  expect(result).toEqual({
+    contract: { type: "string", "x-decimal": true },
+    value: "5.00",
+    waitingFor: [],
+  });
+  const schema = defineTemplateSchema({
+    id: "note",
+    version: "1",
+    rootTag: "note",
+    components: {
+      note: { identity: "stable", props: { type: "object" }, content: { mode: "mixed" } },
+    },
+  });
+  const parsed = parseDocument('<note id="n">Draft</note>', schema.stored);
+  if (!parsed.ok) throw new Error(JSON.stringify(parsed.diagnostics));
+  const table = toTable(parsed.value, createAllocator());
+  const builder = new ChangeBuilder(table, { replica: "r", seq: 1 });
+  const author = new TemplateAuthor(builder, schema, createAllocator("n"));
+  const run = table.get(ROOT_ID)?.children[0] ?? "";
+  const alternative: TemplateAlternative = { region: author.nameRegion(run, run), option: "draft" };
+  const use: ChoiceUse = { path: "stage", select: "many", maximum: 1 };
+  author.createChoice([alternative], use);
+  const by = author.compute("shown", { read: "stage.draft" });
+  const derived: TemplateComputation | undefined = projectTemplate(
+    builder.current(),
+    schema,
+  ).scopes[0]?.inputs.find(({ path }) => path === "shown")?.computed;
+  const stage: TemplateInputAddress = { instance: [], path: "stage.draft" };
+  expect(derived).toEqual({ by, reads: [stage], waitingFor: [stage] });
 });

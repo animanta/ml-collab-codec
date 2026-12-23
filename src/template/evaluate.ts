@@ -19,7 +19,8 @@ import type {
 import type { KeyPair, Taken } from "./match-properties.ts";
 import type { Pattern } from "./pattern.ts";
 import type { Places } from "./places.ts";
-import type { Contribution, ScopeReader } from "./scope.ts";
+import type { Contribution } from "./contribution.ts";
+import type { ScopeReader } from "./scope.ts";
 import type { Link, Sequence } from "./units.ts";
 
 /** The names a key can have, innermost repetition first. */

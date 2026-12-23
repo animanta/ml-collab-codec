@@ -9,14 +9,15 @@ import { ROOT_ID } from "../core/table.ts";
 import type { Table, TableNode } from "../core/table.ts";
 import type { JsonValue } from "../core/types.ts";
 import { isJsonObject } from "../core/types.ts";
-import { mapReads } from "./expression.ts";
+import { expressionProperty, mapReads } from "./expression.ts";
 import type { TemplateRead } from "./expression.ts";
 import { TAGS, TemplateError, contractProblem, reject, within } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
+import { alternatives, optionPath } from "./choice.ts";
 import { contractAt } from "./interface.ts";
 import { evaluateTemplate } from "./project.ts";
 import type { Resolver } from "./resolve.ts";
-import { pathOf } from "./scope.ts";
+import { pathOf } from "./rows.ts";
 import { isIsolated } from "./isolation.ts";
 
 const TEMPLATE_RENAME_POLICY = "template.rename/1";
@@ -30,8 +31,8 @@ interface Write {
 class Renamer {
   readonly writes: Write[] = [];
   readonly reads: ActionRead[] = [];
-  /** Rewritten conditions by region. One condition can read the path in two scopes. */
-  private readonly conditions = new Map<string, JsonValue>();
+  /** Rewritten expressions by row. One expression can read the path in two scopes. */
+  private readonly expressions = new Map<string, JsonValue>();
   private readonly renamed = new Set<string>();
   private readonly visited = new Set<string>();
   private readonly keys: readonly string[];
@@ -54,7 +55,7 @@ class Renamer {
     this.visited.add(id);
     const { from, to } = this;
     const { reader } = this.resolver;
-    const { variables, bindings, uses, conditional } = reader.scope(id);
+    const { variables, bindings, uses, conditional, computed, choices } = reader.scope(id);
     const { answers, connections, owners } = reader.carriers(id);
     const model = this.resolver.model(id);
     if (model.content.has(to) || contractAt(model, to) !== undefined)
@@ -77,7 +78,9 @@ class Renamer {
         reject(row.id, `${from}: the host names this member of a bound property`, from);
       this.site(row);
     }
-    for (const row of conditional)
+    for (const row of [...choices, ...computed]) this.site(row);
+    for (const row of choices) this.options(row);
+    for (const row of [...conditional, ...computed])
       if (this.condition(row, (read) => read.from === undefined)) this.renamed.add(row.id);
     // The document owns these reads. A linked use may have its own input with the same path.
     for (const row of reader.addressing(id)) this.condition(row, (read) => read.from !== undefined);
@@ -96,8 +99,8 @@ class Renamer {
   /** Every scope that shares a renamed element, starting with the owner of the path. */
   run(owner: string): void {
     this.scope(owner);
-    if (this.renamed.size === 0 && this.conditions.size === 0)
-      reject(this.from, "no variable, binding, condition or connection uses this path");
+    if (this.renamed.size === 0 && this.expressions.size === 0)
+      reject(this.from, "no variable, binding, choice, expression or connection uses this path");
     const { reader } = this.resolver;
     const uses = [...this.table.values()].filter(({ tag }) => tag === TAGS.use);
     // Linked uses of an isolated region have exactly its inputs.
@@ -105,11 +108,20 @@ class Renamer {
     for (let found = true; found;) {
       const next = uses.find((use) => {
         if (this.visited.has(use.id)) return false;
-        const { variables, bindings, conditional, uses: nested } = reader.scope(use.id);
+        const {
+          variables,
+          bindings,
+          conditional,
+          computed,
+          choices,
+          uses: nested,
+        } = reader.scope(use.id);
         const rows = [
           ...variables,
           ...bindings,
           ...conditional,
+          ...computed,
+          ...choices,
           ...nested.flatMap(({ id }) => reader.carriers(id).connections),
         ];
         return rows.some(({ id }) => this.renamed.has(id));
@@ -117,7 +129,10 @@ class Renamer {
       if (next !== undefined) this.scope(next.id);
       found = next !== undefined;
     }
-    for (const [id, when] of this.conditions) this.write(id, ["when"], when);
+    for (const [id, next] of this.expressions) {
+      const property = expressionProperty(this.table.get(id)?.tag ?? "");
+      if (property !== undefined) this.write(id, [property], next);
+    }
   }
 
   private contains(path: string): boolean {
@@ -149,11 +164,23 @@ class Renamer {
     }
   }
 
+  /** The path of an alternative of a choice of several ends in its option. */
+  private options(choice: TableNode): void {
+    if (choice.props["select"] === "one") return;
+    for (const region of alternatives(this.table, choice)) {
+      if (optionPath(choice, region) !== this.from || this.renamed.has(region.id)) continue;
+      this.renamed.add(region.id);
+      this.write(region.id, ["option"], this.newName);
+    }
+  }
+
   /** Returns whether a selected read changed. */
   private condition(row: TableNode, selected: (read: TemplateRead) => boolean): boolean {
-    const when = this.conditions.get(row.id) ?? row.props["when"];
-    if (when === undefined) return false;
-    const next = mapReads(when, (read) => {
+    const property = expressionProperty(row.tag);
+    const stored =
+      this.expressions.get(row.id) ?? (property === undefined ? undefined : row.props[property]);
+    if (stored === undefined) return false;
+    const next = mapReads(stored, (read) => {
       if (!selected(read)) return read;
       const moved = this.moved(read.read);
       if (moved !== undefined) return { ...read, read: moved };
@@ -162,8 +189,8 @@ class Renamer {
       const contract = renameContract(read.contract, nested, this.oldName, this.newName);
       return contract === read.contract ? read : { ...read, contract };
     });
-    if (next === when) return false;
-    this.conditions.set(row.id, next);
+    if (next === stored) return false;
+    this.expressions.set(row.id, next);
     return true;
   }
 

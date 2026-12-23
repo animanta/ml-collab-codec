@@ -1,23 +1,23 @@
 import { readPath } from "../composition/native.ts";
 import type { ChangeBuilder, NodeSpec } from "../core/builder.ts";
-import { canonicalJson } from "../core/change-codec.ts";
 import { children } from "../core/table.ts";
 import type { Table, TableNode } from "../core/table.ts";
-import type { JsonObject, JsonValue } from "../core/types.ts";
+import type { JsonValue } from "../core/types.ts";
 import { isJsonObject } from "../core/types.ts";
 import { scalarText } from "./answers.ts";
 import { Transplant } from "./transplant.ts";
-import { mapReads } from "./expression.ts";
+import { overlaps } from "./computed.ts";
 import { TAGS, TemplateError, reject, within } from "./format.ts";
 import type { TemplateDiagnostic, TemplateSchema } from "./format.ts";
-import { contractAt, inferInterface } from "./interface.ts";
-import type { Interface } from "./interface.ts";
+import { inferInterface } from "./interface.ts";
 import type { OwnerReads } from "./owners.ts";
 import { Projector } from "./project.ts";
 import type { Resolved } from "./resolved.ts";
-import { ScopeReader, pathOf, prop } from "./scope.ts";
+import { keepContracts, objectOf, outermost, pruneMembers } from "./keep-contracts.ts";
+import { pathOf, prop } from "./rows.ts";
+import { ScopeReader } from "./scope.ts";
 import { isIsolated, scopeOwner } from "./isolation.ts";
-import type { Contribution } from "./scope.ts";
+import type { Contribution } from "./contribution.ts";
 import type { Crossing } from "./isolation.ts";
 
 export interface IsolationChoice {
@@ -30,14 +30,6 @@ interface Isolation {
   /** Only the region's own dependencies matter, because the source stays as it is. */
   readonly copying: boolean;
   readonly owners: OwnerReads | undefined;
-}
-
-const overlap = (a: string, b: string): boolean => within(a, b) || within(b, a);
-
-/** Used paths that are not members of another used path. */
-function outermost(uses: readonly Contribution[]): string[] {
-  const paths = [...new Set(uses.map(({ path }) => path))];
-  return paths.filter((path) => !paths.some((other) => other !== path && within(path, other)));
 }
 
 /** Compile the isolation of a region into the builder. The caller checks the result. */
@@ -71,7 +63,7 @@ export function isolateRegion(
       projector.resolver.reader.contributions(use).map(({ path }) => ({ path, use })),
     ),
   };
-  const unknown = localize.find((path) => !split.inner.some((use) => overlap(use.path, path)));
+  const unknown = localize.find((path) => !split.inner.some((use) => overlaps(use.path, path)));
   if (unknown !== undefined)
     reject(region, `${unknown}: the region does not use this path`, unknown);
   const matters = ({ from }: Crossing): boolean => !copying || from.includes(region);
@@ -87,6 +79,7 @@ export function isolateRegion(
     ...[...reader.crossings, ...keys]
       .filter(matters)
       .flatMap(({ at, message }) => at.map((id) => ({ at: id, message }))),
+    ...(copying ? [] : lostComputations(split)),
     ...outermost(split.inner)
       .filter((path) => !localize.some((chosen) => within(path, chosen)))
       .flatMap((path) => sharedPath(split, path)),
@@ -144,15 +137,29 @@ function repeats(table: Table, region: string): string[] {
 
 function sharedPath(split: Split, path: string): TemplateDiagnostic[] {
   const near = (uses: readonly Contribution[]): string[] =>
-    uses.filter((use) => overlap(use.path, path)).map(({ at }) => at);
+    uses.filter((use) => overlaps(use.path, path)).map(({ at }) => at);
   const outside = [
     ...near(split.outer),
-    ...split.links.filter((row) => overlap(pathOf(row), path)).map(({ id }) => id),
-    ...split.repeats.filter((input) => overlap(input.path, path)).map(({ use }) => use),
+    ...split.links.filter((row) => overlaps(pathOf(row), path)).map(({ id }) => id),
+    ...split.repeats.filter((input) => overlaps(input.path, path)).map(({ use }) => use),
   ];
   if (outside.length === 0) return [];
   const message = `${path}: shared across the border of the region`;
   return [...new Set([...near(split.inner), ...outside])].map((at) => ({ at, path, message }));
+}
+
+/** Localizing copies a value inwards. It cannot give the outside a value computed inside. */
+function lostComputations({ inner, outer }: Split): TemplateDiagnostic[] {
+  return inner.flatMap(({ path, at, computed }) => {
+    const users = outer.filter((use) => computed === true && overlaps(use.path, path));
+    if (users.length === 0) return [];
+    const message = `${path}: computed inside the region and used outside. Compute it outside`;
+    return [...new Set([at, ...users.map((use) => use.at)])].map((id) => ({
+      at: id,
+      path,
+      message,
+    }));
+  });
 }
 
 /** Move answers that only the region uses and copy those it shares. */
@@ -185,9 +192,9 @@ function distribute(
   for (const row of children(table, home)) {
     if (row.tag !== TAGS.answer) continue;
     const at = pathOf(row);
-    const wanted = paths.filter((path) => overlap(path, at));
+    const wanted = paths.filter((path) => overlaps(path, at));
     if (wanted.length === 0) continue;
-    if (!outer.some(({ path }) => overlap(path, at))) {
+    if (!outer.some(({ path }) => overlaps(path, at))) {
       builder.moveNode(row.id, region, builder.read(region)?.children.length ?? 0);
       continue;
     }
@@ -201,9 +208,13 @@ function distribute(
       if (value !== undefined) add(path, carrierOf(value));
     }
   }
+  // Outside, the value stays computed. The region keeps the value it has now.
+  for (const { path, value } of scope.computations.values())
+    if (value !== undefined && !inner.some((use) => use.computed === true && use.path === path))
+      if (paths.some((used) => overlaps(used, path))) add(path, carrierOf(value));
   for (const row of links) {
     const at = pathOf(row);
-    for (const path of paths.filter((candidate) => overlap(candidate, at))) {
+    for (const path of paths.filter((candidate) => overlaps(candidate, at))) {
       if (scope.inputs.get(path)?.state === "unavailable")
         reject(row.id, `${path}: the shared value is not available to copy`, path);
       const source = within(at, path) ? at : path;
@@ -219,104 +230,8 @@ function distribute(
   }
 }
 
-function objectOf(value: JsonValue | undefined): JsonObject {
-  return isJsonObject(value) ? value : {};
-}
-
 function carrierOf(value: JsonValue): Partial<NodeSpec> {
   if (typeof value === "string") return { children: value === "" ? [] : [value] };
   const scalar = scalarText(value);
   return { props: scalar === undefined ? { data: value } : { value: scalar } };
-}
-
-/** The contract of a path, with the required members that inference keeps apart. */
-function factsAt(model: Interface, path: string): JsonObject | undefined {
-  const restore = (contract: JsonObject, at: string): JsonObject => {
-    const members = new Set(
-      [...model.required.values()].flat().flatMap((member) => {
-        const name = member.slice(at.length + 1);
-        return member.startsWith(`${at}.`) && !name.includes(".") ? [name] : [];
-      }),
-    );
-    const { properties } = contract;
-    return {
-      ...contract,
-      ...(members.size === 0 ? {} : { required: [...members].sort() }),
-      ...(isJsonObject(properties)
-        ? {
-            properties: Object.fromEntries(
-              Object.entries(properties).map(([name, member]) => [
-                name,
-                restore(objectOf(member), `${at}.${name}`),
-              ]),
-            ),
-          }
-        : {}),
-    };
-  };
-  const contract = contractAt(model, path);
-  return contract === undefined ? undefined : restore(contract, path);
-}
-
-/** Uses on both sides typed a shared path together. Each side keeps the whole contract. */
-function keepContracts(
-  builder: ChangeBuilder,
-  before: Interface,
-  after: Interface,
-  owner: string,
-): void {
-  const read = (id: string): TableNode | undefined => builder.read(id);
-  for (const path of outermost([...after.paths.values()].flat())) {
-    const facts = factsAt(before, path);
-    if (facts === undefined || canonicalJson(facts) === canonicalJson(factsAt(after, path) ?? {}))
-      continue;
-    const uses = after.paths.get(path) ?? [];
-    const site = uses.find(({ at }) => {
-      const row = read(at);
-      if (row === undefined) return false;
-      return scopeOwner(read, row.tag === TAGS.binding ? prop(row, "element") : at) === owner;
-    });
-    if (site === undefined)
-      reject(
-        [...new Set(uses.map(({ at }) => at))],
-        `${path}: only linked uses carry this input here, so its contract would be lost. Mark a variable first`,
-        path,
-      );
-    const row = read(site.at);
-    if (row?.tag === TAGS.region)
-      builder.set(
-        site.at,
-        "when",
-        mapReads(row.props["when"] ?? {}, (item) =>
-          item.read === path ? { ...item, contract: facts } : item,
-        ),
-      );
-    else builder.set(site.at, "contract", facts);
-  }
-}
-
-/** Drop the members of an object answer that only the region used. The region has them now. */
-function pruneMembers(builder: ChangeBuilder, home: string, model: Interface): void {
-  const prune = (
-    id: string,
-    at: readonly string[],
-    value: JsonValue,
-    contract: JsonObject,
-  ): void => {
-    if (!isJsonObject(value)) return;
-    const properties = objectOf(contract["properties"]);
-    for (const [name, member] of Object.entries(value)) {
-      const known = properties[name];
-      if (isJsonObject(known)) prune(id, [...at, name], member, known);
-      else if (contract["additionalProperties"] === false)
-        builder.set(id, [...at, name], undefined);
-    }
-  };
-  for (const id of builder.read(home)?.children ?? []) {
-    const row = builder.read(id);
-    if (row?.tag !== TAGS.answer) continue;
-    const contract = contractAt(model, pathOf(row));
-    const data = row.props["data"];
-    if (contract !== undefined && data !== undefined) prune(id, ["data"], data, contract);
-  }
 }

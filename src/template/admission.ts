@@ -13,7 +13,7 @@ import type { TemplateSchema } from "./format.ts";
 import { evaluateTemplate } from "./project.ts";
 import type { Resolver } from "./resolve.ts";
 import type { Resolved } from "./resolved.ts";
-import { pathOf, prop } from "./scope.ts";
+import { pathOf, prop } from "./rows.ts";
 import { isIsolated } from "./isolation.ts";
 
 /** What stays true of a document while edits only fill answers or touch plain content. */
@@ -168,13 +168,14 @@ class Admission {
     if (structure === undefined) return false;
     const resolver = structure.resolver.over(structure.resolver.reader.over(table));
     const { reader } = resolver;
-    // An answer that a condition reads can show or hide any region, so it is not a plain fill.
-    const earlier = reader.hasConditions()
+    // An answer that a condition reads can show or hide any region, also through a computed
+    // value, so it is not a plain fill.
+    const earlier = reader.hasExpressions()
       ? structure.resolver.over(structure.resolver.reader.over(before))
       : undefined;
     const steers = (id: string, now: Resolved, then: Resolved | undefined): boolean =>
       then !== undefined &&
-      reader.conditionPaths(id).some((path) => {
+      reader.steeringPaths(id).some((path) => {
         const [a, b] = [readPath(now.values, path), readPath(then.values, path)];
         return a === undefined || b === undefined ? a !== b : !sameValue(a, b);
       });

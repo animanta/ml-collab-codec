@@ -18,6 +18,8 @@ export const TAGS = {
   use: "templateUse",
   connection: "templateConnection",
   owner: "templateOwner",
+  choice: "templateChoice",
+  computed: "templateComputed",
 } as const;
 
 const tags = new Set<string>(Object.values(TAGS));
@@ -35,6 +37,9 @@ const facts = {
   },
   contract: { type: "object", additionalProperties: true },
 } as const satisfies Record<string, JsonSchema>;
+
+/** See `TemplateExpression`. */
+const expression = { type: "object", additionalProperties: true } as const;
 
 /** Attributes of a pinned reference, shared by every element that refers to another document. */
 const reference = {
@@ -79,16 +84,25 @@ const components: Record<string, ComponentDefinition> = {
     ["path"],
     { mode: "mixed" },
   ),
-  // `when` holds a condition. See `TemplateExpression`.
+  // `when` holds a condition.
+  // `option` names the region as one alternative of the choice that contains it.
   [TAGS.region]: element(
-    {
-      name: text,
-      isolated: { type: "boolean" },
-      when: { type: "object", additionalProperties: true },
-    },
+    { name: text, isolated: { type: "boolean" }, when: expression, option: text },
     [],
     { mode: "mixed" },
   ),
+  // One alternative is the text answer at `path`. Several are booleans at `path.option`.
+  [TAGS.choice]: element(
+    {
+      path: text,
+      select: { type: "string", enum: ["one", "many"] },
+      minimum: { type: "integer", minimum: 0 },
+      maximum: { type: "integer", minimum: 1 },
+    },
+    ["path", "select"],
+    { mode: "element", allowedTags: [TAGS.region] },
+  ),
+  [TAGS.computed]: element({ path: text, expression }, ["path", "expression"]),
   [TAGS.use]: element({ region: text }, ["region"], {
     mode: "element",
     allowedTags: [TAGS.answer, TAGS.connection, TAGS.owner],
@@ -122,11 +136,11 @@ export function defineTemplateSchema(definition: DocumentSchemaDefinition): Temp
   const extended = Object.entries(definition.components).map(([tag, component]) => {
     const { allowedTags, mode } = component.content;
     if (allowedTags === undefined || mode === "none") return [tag, component] as const;
-    const added = [TAGS.variable, TAGS.region, TAGS.use];
+    const added = [TAGS.variable, TAGS.region, TAGS.use, TAGS.choice];
     const tags = [
       ...allowedTags,
       ...added,
-      ...(tag === definition.rootTag ? [TAGS.answer, TAGS.binding, TAGS.owner] : []),
+      ...(tag === definition.rootTag ? [TAGS.answer, TAGS.binding, TAGS.owner, TAGS.computed] : []),
     ];
     return [tag, { ...component, content: { mode, allowedTags: tags } }] as const;
   });

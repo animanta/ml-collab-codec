@@ -1102,6 +1102,16 @@ before any input is answered. A read names its scope and never falls back to an
 outer input with the same path. Leaving a region out keeps its answers and their
 identity. Integers and decimals compare exactly. A `number` contract is refused.
 
+### Choices and computed values
+
+[Choices and computed values](template-choices.md) defines both and the reasons. The alternatives
+of a choice are its declaration. A choice of one has one answer, and a choice of many has
+one for each alternative, within optional limits. A computed value is derived from its
+expression at every projection and never stored, answered or shared. Its type is known
+before its inputs are answered. It is pending while an answer it depends on is missing.
+Integers and decimals stay exact, and only an explicit rounding drops digits. A cycle is
+refused and names every value in it.
+
 ### Matching
 
 [Matching templates](template-matching.md) defines how a template is compared with

@@ -24,7 +24,6 @@ import type { ProviderId, Table, TemplateExpression } from "../../src/index.ts";
 import { createTemplateAdmission } from "../../src/template/admission.ts";
 import {
   contract,
-  derived,
   draft,
   ids,
   inputs,
@@ -443,7 +442,7 @@ function mutate(
 test("T01 Quick admission agrees with a complete projection after random edits", () => {
   const { table } = agreement();
   const isolated = withIsolatedCopy(table, ["terms.days"]);
-  for (const start of [table, conditional(limits).table, isolated, derived(table)]) agrees(start);
+  for (const start of [table, conditional(limits).table, isolated]) agrees(start);
 });
 
 function agrees(table: Table): void {

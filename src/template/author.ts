@@ -1,24 +1,23 @@
 import { segments } from "../composition/native.ts";
 import type { ChangeBuilder } from "../core/builder.ts";
+import { textHunks } from "../core/diff-text.ts";
+import { getAtPath } from "../core/json-path.ts";
 import { publicId } from "../core/supplied.ts";
 import { ROOT_ID, TEXT_TAG, children, textOf } from "../core/table.ts";
 import type { Table, TableNode } from "../core/table.ts";
 import type { JsonObject, JsonValue } from "../core/types.ts";
-import { sameValue, scalarText } from "./answers.ts";
+import { isJsonObject } from "../core/types.ts";
+import { answerText, assign, sameValue, scalarText } from "./answers.ts";
 import type { TemplateExpression } from "./expression.ts";
 import { TAGS, reject, within } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
 import type { OwnerReads } from "./owners.ts";
-import { projectTemplate } from "./project.ts";
+import { projectTemplate } from "./projection.ts";
 import type { TemplateInput } from "./resolved.ts";
-import { computeValueAt, createChoice, refuseComputed } from "./author-derive.ts";
-import type { ChoiceUse, TemplateAlternative } from "./author-derive.ts";
-import { addAnswer, carriers, writeAnswer } from "./author-answer.ts";
-import type { Authoring } from "./author-answer.ts";
 import type { IsolationChoice } from "./isolate.ts";
 import { isolateRegion } from "./isolate.ts";
 import { copyRegion } from "./copy.ts";
-import { pathOf, prop } from "./rows.ts";
+import { pathOf, prop } from "./scope.ts";
 import { isIsolated, scopeOwner } from "./isolation.ts";
 
 export interface VariableUse {
@@ -61,7 +60,7 @@ export class TemplateAuthor {
     const { parent, index } = this.builder.position(selected);
     const id = this.variable(parent, index, use);
     const { input, scope } = this.inputAt(id, use.path);
-    if (settled(input)) {
+    if (input.state === "answered" || input.state === "fixed") {
       if (input.value === undefined || scalarText(input.value) !== text)
         reject(input.sites, `${use.path}: "${text}" differs from the current value`, use.path);
       this.builder.deleteNode(selected);
@@ -106,7 +105,7 @@ export class TemplateAuthor {
     });
     const { input, scope } = this.inputAt(id, use.path);
     if (value !== undefined) {
-      if (settled(input)) {
+      if (input.state === "answered" || input.state === "fixed") {
         if (input.value === undefined || !sameValue(input.value, value))
           reject(
             input.sites,
@@ -167,26 +166,6 @@ export class TemplateAuthor {
     return this;
   }
 
-  /**
-   * Turn adjacent regions into alternatives. A choice of one stores the selected option at
-   * `path`. A choice of many stores a boolean at `path.option` for each alternative.
-   */
-  createChoice(alternatives: readonly TemplateAlternative[], use: ChoiceUse): string {
-    const id = createChoice(this.authoring, alternatives, use);
-    this.check();
-    return id;
-  }
-
-  /**
-   * Derive the value at `path` from other inputs, or change how it is derived. In a region, each
-   * linked use derives its own value. An equal answer is replaced, a different one is refused.
-   */
-  compute(path: string, expression: TemplateExpression, region: string = ROOT_ID): string {
-    const id = computeValueAt(this.authoring, path, expression, region);
-    this.check();
-    return id;
-  }
-
   /** Repeat a region of this document. The new use starts without answers. */
   insertUse(parent: string, index: number, region: string): string {
     const id = this.newId();
@@ -244,11 +223,6 @@ export class TemplateAuthor {
     this.builder.moveNode(region, parent, index);
     this.check();
     return this;
-  }
-
-  private get authoring(): Authoring {
-    const { builder, schema, newId, owners } = this;
-    return { builder, schema, newId, owners, row: (id) => this.row(id) };
   }
 
   private check(): void {
@@ -311,22 +285,69 @@ export class TemplateAuthor {
   }
 
   private carriers(scope: string, tag: string): TableNode[] {
-    return carriers(this.authoring, scope, tag);
+    return this.row(scope).children.flatMap((id) => {
+      const row = this.row(id);
+      return row.tag === tag ? [row] : [];
+    });
   }
 
   private addAnswer(scope: string, path: string, carrier: JsonObject): string {
-    return addAnswer(this.authoring, scope, path, carrier);
+    const id = this.newId();
+    this.append(scope, { id, tag: TAGS.answer, props: { path, ...carrier } });
+    return id;
   }
 
   private write(scope: string, path: string, value: JsonValue | undefined): void {
-    refuseComputed(this.authoring, scope, path);
-    writeAnswer(this.authoring, scope, path, value);
+    const owner = this.carriers(scope, TAGS.owner).find(
+      (row) => within(path, pathOf(row)) || within(pathOf(row), path),
+    );
+    if (owner !== undefined)
+      reject(owner.id, `${path}: another document owns this answer. Edit it there`, path);
+    const answers = this.carriers(scope, TAGS.answer);
+    const whole = answers.find((row) => within(path, pathOf(row)));
+    if (whole !== undefined && pathOf(whole) !== path) {
+      const member = segments(path.slice(pathOf(whole).length + 1));
+      const at = pathOf(whole);
+      if (whole.props["data"] === undefined) reject(whole.id, `${at}: not an object`, at);
+      // Write below the deepest object that exists, so edits to siblings still merge.
+      let depth = 1;
+      while (
+        depth < member.length &&
+        isJsonObject(getAtPath(whole.props, ["data", ...member.slice(0, depth)]))
+      )
+        depth += 1;
+      if (depth < member.length && value === undefined) return;
+      const nested = value === undefined ? undefined : assign({}, member.slice(depth - 1), value);
+      const key = member[depth - 1] ?? "";
+      this.builder.set(whole.id, ["data", ...member.slice(0, depth)], nested?.[key]);
+      return;
+    }
+    if (value === undefined || value === null) {
+      if (whole !== undefined) this.builder.deleteNode(whole.id);
+      return;
+    }
+    const id = whole?.id ?? this.addAnswer(scope, path, {});
+    const text = typeof value === "string" ? value : undefined;
+    const scalar = text === undefined ? scalarText(value) : undefined;
+    this.builder.set(id, "value", scalar);
+    this.builder.set(id, "data", text === undefined && scalar === undefined ? value : undefined);
+    this.writeText(id, text ?? "");
   }
-}
 
-/** The path already has a value that selected content has to equal. */
-function settled({ state }: TemplateInput): boolean {
-  return state === "answered" || state === "fixed" || state === "computed";
+  /** Text answers keep distant concurrent edits. Other scalars are replaced as one value. */
+  private writeText(id: string, text: string): void {
+    const row = this.row(id);
+    const [run, ...rest] = row.children;
+    const current = answerText(this.builder.current(), row);
+    if (run === undefined) {
+      if (text !== "") this.builder.insertNode(id, 0, text);
+    } else if (rest.length > 0 || current === undefined) {
+      row.children.forEach((child) => this.builder.deleteNode(child));
+      if (text !== "") this.builder.insertNode(id, 0, text);
+    } else
+      for (const hunk of textHunks(textOf(this.row(run)), text).reverse())
+        this.builder.textReplace(run, hunk.from, hunk.to, hunk.insert);
+  }
 }
 
 function useProps({ path, type, contract }: VariableUse): JsonObject {

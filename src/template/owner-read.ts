@@ -4,7 +4,7 @@ import { invertChanges } from "../core/change.ts";
 import type { Table } from "../core/table.ts";
 import type { TemplateSchema } from "./format.ts";
 import type { OwnerRead, PinnedReference } from "./owners.ts";
-import { projectTemplate } from "./project.ts";
+import { projectTemplate } from "./projection.ts";
 
 /**
  * The document at the exact revision of a reference, or undefined when this history cannot

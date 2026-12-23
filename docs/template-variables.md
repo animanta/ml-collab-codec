@@ -43,9 +43,8 @@ after `bun run build`.
 | `templateRegion`     | Names a range of siblings. It changes no binding unless it is [isolated](template-regions.md). A `when` [condition](template-conditions.md) decides whether it is shown. |
 | `templateUse`        | Repeats a region of the same document with its own answers.                                                                                                              |
 | `templateConnection` | Lets the input `path` of a linked use share the variable `to` of the enclosing scope, answered or not.                                                                   |
-| `templateChoice`     | Holds regions as alternatives, each named by its `option`. See [choices](template-choices.md).                                                                           |
-| `templateComputed`   | Derives the input at `path` from other inputs. See [computed values](template-choices.md#compute-a-value).                                                               |
 | `templateOwner`      | Takes the input `path` from another document at an exact revision. See [shared values](shared-values.md).                                                                |
+| `templatePin`        | Holds a region of another document at an exact revision, without answers. See [pinned regions](pinned-regions.md).                                                       |
 
 An answer uses one carrier: child text for a string, child nodes for content,
 `value` for a number or boolean, and `data` for an array or object.

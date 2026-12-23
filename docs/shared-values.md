@@ -42,8 +42,7 @@ can read the owner. The saved document never holds the shared value.
 
 `PinnedReference` is the same data in TypeScript. For a shared value, a record
 is the source document itself or one of its linked uses. References to
-structure omit `field` and belong to
-[#89](https://github.com/animanta/ml-collab-codec/issues/89).
+structure omit `field` and name a [pinned region](pinned-regions.md).
 
 ## Resolve and project
 

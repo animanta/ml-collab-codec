@@ -45,8 +45,6 @@ To read an input of an enclosing linked use, connect the path with
 `templateConnection`. An input shared from [another document](shared-values.md)
 works the same way, and an unavailable one leaves the condition pending.
 
-[Choices and computed values](template-choices.md) adds arithmetic, `if` and rounding.
-
 ## Read the result
 
 `projectTemplate` reports the `conditions` of each scope.
@@ -125,7 +123,8 @@ mismatch names the region and the declarations that give the input its type.
 - Conditions compare scalars. Objects, lists and document content are refused.
 - A comparison with a choice that an `enum` does not contain is accepted and never
   holds.
-- Collections follow in
+- Selections with cardinality and computed values follow in
+  [#85](https://github.com/animanta/ml-collab-codec/issues/85), collections in
   [#84](https://github.com/animanta/ml-collab-codec/issues/84).
 - A reference from shown content to a key in a region that is left out makes the
   projection invalid, and admission refuses the answer that causes it. While the

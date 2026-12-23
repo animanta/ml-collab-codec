@@ -1,10 +1,7 @@
 import type { TableNode } from "../core/table.ts";
 import type { JsonObject, JsonValue } from "../core/types.ts";
-import { readPath } from "../composition/native.ts";
-import type { ConditionResult } from "./evaluator.ts";
-import { readsOf } from "./expression.ts";
-import type { Expression, TemplateRead } from "./expression.ts";
 import { within } from "./format.ts";
+import type { ConditionResult } from "./expression.ts";
 import type { TemplateOwner } from "./owners.ts";
 
 export interface TemplateInput {
@@ -12,22 +9,16 @@ export interface TemplateInput {
   /** The merged contract, or undefined for document content. */
   readonly contract: JsonObject | undefined;
   /**
-   * Variables, bindings, choices, conditional regions and computed values that use the path.
-   * Sites inside a linked use carry its ID.
+   * Variables, bindings and conditional regions that use the path. Sites inside a linked use
+   * carry its ID.
    */
   readonly sites: readonly string[];
-  /**
-   * `unavailable`: another document owns the value and it could not be used. See `owners`.
-   * `computed`: derived from other inputs. `pending`: derived, but one of them is unknown.
-   */
-  readonly state:
-    "answered" | "default" | "fixed" | "unanswered" | "unavailable" | "computed" | "pending";
+  /** `unavailable`: another document owns the value and it could not be used. See `owners`. */
+  readonly state: "answered" | "default" | "fixed" | "unanswered" | "unavailable";
   /** The current JSON value. Document content appears only in the projection. */
   readonly value?: JsonValue;
   /** Path in the enclosing scope that supplies this input. */
   readonly connectedTo?: string;
-  /** How the value is derived. It cannot be answered. */
-  readonly computed?: TemplateComputation;
   /** Other documents that own this input, a member of it or an object that contains it. */
   readonly owners?: readonly TemplateOwner[];
   /** Required members still absent from a partly supplied object. */
@@ -45,15 +36,6 @@ export interface TemplateInput {
 export interface TemplateInputAddress {
   readonly instance: readonly string[];
   readonly path: string;
-}
-
-export interface TemplateComputation {
-  /** ID of the `templateComputed` element. */
-  readonly by: string;
-  /** Inputs the expression reads, at the scope that holds each answer. */
-  readonly reads: readonly TemplateInputAddress[];
-  /** Unanswered inputs that keep the value pending. */
-  readonly waitingFor: readonly TemplateInputAddress[];
 }
 
 export interface TemplateCondition {
@@ -74,31 +56,10 @@ export interface Slot {
   shown: boolean;
 }
 
-/** A path in the scope that reads it. */
-interface Source {
-  readonly scope: Resolved;
-  readonly path: string;
-}
-
-interface Sources {
-  readonly reads: readonly Source[];
-  /** Reads that the result depends on now. */
-  readonly live: readonly Source[];
-  readonly waiting: readonly Source[];
-}
-
-export interface Computation extends Sources {
-  readonly row: string;
-  readonly path: string;
-  readonly value: JsonValue | undefined;
-}
-
 /** Inputs and values of one scope while a projection is built. */
 export interface Resolved {
   readonly id: string;
   readonly outer: Resolved | undefined;
-  /** What `from: "document"` reads. An isolated region stands in for the document. */
-  readonly base: Resolved;
   readonly links: readonly { readonly path: string; readonly to: string }[];
   /** Raw values by path, with the answer, connection or owner that supplies each. */
   readonly supplied: ReadonlyMap<string, { readonly value: JsonValue; readonly at: string }>;
@@ -110,7 +71,6 @@ export interface Resolved {
   readonly unused: string[];
   readonly instance: readonly string[];
   readonly conditions: Map<string, TemplateCondition>;
-  readonly computations: Map<string, Computation>;
   /** Paths that the visible content or a condition depends on. */
   readonly live: Set<string>;
   /** Live paths whose answer the projection cannot do without. */
@@ -124,71 +84,17 @@ export interface BoundNode {
   readonly props: JsonObject;
 }
 
-/** Whether an input has a value to show. */
-export function available({ state }: Pick<TemplateInput, "state">): boolean {
-  return state !== "unanswered" && state !== "unavailable" && state !== "pending";
-}
-
 /** Follow connections outward to the scope that holds the answer. */
-function ownerOf(scope: Resolved, path: string): TemplateInputAddress {
+export function ownerOf(scope: Resolved, path: string): TemplateInputAddress {
   const link = scope.links.find((candidate) => within(path, candidate.path));
   return link === undefined || scope.outer === undefined
     ? { instance: scope.instance, path }
     : ownerOf(scope.outer, link.to + path.slice(link.path.length));
 }
 
-/** What an evaluated expression read, and what its result depends on. */
-export function sourcesOf(
-  expression: Expression,
-  { waitingFor }: { readonly waitingFor: readonly TemplateRead[] },
-  skipped: ReadonlySet<TemplateRead>,
-  scopeOf: (read: TemplateRead) => Resolved,
-): Sources {
-  const reads = readsOf(expression);
-  const at = (list: readonly TemplateRead[]): Source[] =>
-    list.map((read) => ({ scope: scopeOf(read), path: read.read }));
-  return {
-    reads: at(reads),
-    live: at(
-      reads.filter(
-        (read) =>
-          !skipped.has(read) &&
-          (waitingFor.includes(read) || readPath(scopeOf(read).values, read.read) !== undefined),
-      ),
-    ),
-    waiting: at(waitingFor),
-  };
-}
-
-function distinct(list: readonly TemplateInputAddress[]): TemplateInputAddress[] {
-  return [...new Map(list.map((item) => [JSON.stringify(item), item])).values()];
-}
-
-export function addresses(sources: readonly Source[]): TemplateInputAddress[] {
-  return distinct(sources.map(({ scope, path }) => ownerOf(scope, path)));
-}
-
-/** The answers to ask for. A pending computed value stands for the inputs it waits for. */
-export function missingAnswers(sources: readonly Source[]): TemplateInputAddress[] {
-  const missing = ({ scope, path }: Source): TemplateInputAddress[] => {
-    const link = scope.links.find((candidate) => within(path, candidate.path));
-    if (link !== undefined && scope.outer !== undefined)
-      return missing({ scope: scope.outer, path: link.to + path.slice(link.path.length) });
-    const computation = scope.computations.get(path);
-    return computation === undefined
-      ? [{ instance: scope.instance, path }]
-      : distinct(computation.waiting.flatMap(missing));
-  };
-  return distinct(sources.flatMap(missing));
-}
-
 /** Record that a path is in use, here and at every scope that supplies it. */
 export function markLive(scope: Resolved, path: string): void {
-  if (scope.live.has(path)) return;
   scope.live.add(path);
-  for (const computation of scope.computations.values())
-    if (within(path, computation.path) || within(computation.path, path))
-      for (const source of computation.live) markLive(source.scope, source.path);
   if (scope.outer === undefined) return;
   for (const link of scope.links)
     if (within(path, link.path)) markLive(scope.outer, link.to + path.slice(link.path.length));

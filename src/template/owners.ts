@@ -8,7 +8,7 @@ import { effectiveValues } from "./answers.ts";
 import { TAGS, TemplateError, reject, within } from "./format.ts";
 import type { TemplateDiagnostic } from "./format.ts";
 import type { Interface } from "./interface.ts";
-import { pathOf, prop } from "./rows.ts";
+import { pathOf, prop } from "./scope.ts";
 
 /** Content of another document at one exact revision. */
 export interface PinnedReference {
@@ -145,7 +145,7 @@ export function connectedOwners(
   );
 }
 
-export function omit(values: JsonObject, [key, ...rest]: readonly string[]): JsonObject {
+function omit(values: JsonObject, [key, ...rest]: readonly string[]): JsonObject {
   const member = key === undefined ? undefined : values[key];
   if (key === undefined || member === undefined) return values;
   if (rest.length > 0)

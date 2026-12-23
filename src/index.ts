@@ -251,7 +251,7 @@ export type { CompositionPath } from "./composition/identity.ts";
 
 export { defineTemplateSchema, TemplateError } from "./template/format.ts";
 export type { TemplateDiagnostic, TemplateSchema } from "./template/format.ts";
-export { projectTemplate } from "./template/project.ts";
+export { projectTemplate } from "./template/projection.ts";
 export type { TemplateProjection, TemplateScope } from "./template/project.ts";
 export { matchTemplates } from "./template/match.ts";
 export type {
@@ -274,17 +274,19 @@ export type { ConvertedMatch } from "./template/link.ts";
 export { expandUse } from "./template/expand.ts";
 export { contentReads } from "./template/recheck.ts";
 export type {
-  TemplateComputation,
   TemplateCondition,
   TemplateInput,
   TemplateInputAddress,
 } from "./template/resolved.ts";
-export { computeValue, evaluateCondition } from "./template/evaluator.ts";
-export type { ComputedResult, ConditionInput, ConditionResult } from "./template/evaluator.ts";
-export type { TemplateExpression, TemplateRead } from "./template/expression.ts";
+export { evaluateCondition } from "./template/expression.ts";
+export type {
+  ConditionInput,
+  ConditionResult,
+  TemplateExpression,
+  TemplateRead,
+} from "./template/expression.ts";
 export type { IsolationChoice } from "./template/isolate.ts";
 export { TemplateAuthor } from "./template/author.ts";
-export type { ChoiceUse, TemplateAlternative } from "./template/author-derive.ts";
 export type { TextRange, VariableUse } from "./template/author.ts";
 export { templateValidator } from "./template/admission.ts";
 export { planTemplateRename } from "./template/rename.ts";
@@ -300,3 +302,12 @@ export type {
 } from "./template/owners.ts";
 export { readOwner, tableAtRevision } from "./template/owner-read.ts";
 export { OwnerAuthor } from "./template/owner-author.ts";
+export { listPins, resolveStructures } from "./template/pins.ts";
+export type {
+  StructureLookup,
+  StructureRead,
+  StructureReads,
+  TemplatePin,
+} from "./template/pins.ts";
+export { readStructure } from "./template/pin-read.ts";
+export { PinAuthor } from "./template/pin-author.ts";

@@ -5,14 +5,14 @@ import type { ComponentNode, ContentItem } from "../core/types.ts";
 import { sameValue, scalarText } from "./answers.ts";
 import { TAGS, TemplateError, reject } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
+import { inferInterface } from "./interface.ts";
 import { readRoles } from "./match-properties.ts";
-import { evaluateTemplate } from "./project.ts";
+import { evaluateTemplate } from "./projection.ts";
 import type { TemplateScope } from "./project.ts";
 import { isIsolated } from "./isolation.ts";
 import type { OwnerReads } from "./owners.ts";
 import type { TemplateInput } from "./resolved.ts";
-import type { Contribution } from "./contribution.ts";
-import type { ScopeReader } from "./scope.ts";
+import type { Contribution, ScopeReader } from "./scope.ts";
 
 type Evaluated = ReturnType<typeof evaluateTemplate>;
 
@@ -43,7 +43,7 @@ export function assertPreserved(
   const old = evaluateTemplate(before, schema, owners);
   const next = evaluateTemplate(after, schema, owners);
   compareInputs(old, next, site);
-  compareContracts(before, after, old, next);
+  compareContracts(before, after, old, next, schema);
   const ids = new Renaming();
   const keys = new Renaming();
   const same = (a: ComponentNode, b: ComponentNode): boolean => {
@@ -74,8 +74,7 @@ export function assertPreserved(
 }
 
 function sameAnswer(a: TemplateInput, b: TemplateInput): boolean {
-  const open = ({ state }: TemplateInput): boolean => state === "unanswered" || state === "pending";
-  if (open(a) !== open(b)) return false;
+  if ((a.state === "unanswered") !== (b.state === "unanswered")) return false;
   if (a.value === undefined || b.value === undefined) return a.value === b.value;
   // Untyped prose gains a type from the region. "30" and 30 are the same answer.
   return sameValue(a.value, b.value) || scalarText(a.value) === scalarText(b.value);
@@ -105,7 +104,13 @@ function compareInputs(old: Evaluated, next: Evaluated, site: string): void {
 }
 
 /** A variable that disappears into a linked use may carry constraints that nothing else states. */
-function compareContracts(before: Table, after: Table, old: Evaluated, next: Evaluated): void {
+function compareContracts(
+  before: Table,
+  after: Table,
+  old: Evaluated,
+  next: Evaluated,
+  { host }: TemplateSchema,
+): void {
   const facts = (reader: ScopeReader, id: string): readonly Contribution[] =>
     reader.contributions(id);
   const plain = (items: readonly Contribution[]): string =>
@@ -117,7 +122,7 @@ function compareContracts(before: Table, after: Table, old: Evaluated, next: Eva
     const earlier = facts(old.resolver.reader, id);
     const later = facts(next.resolver.reader, id);
     if (plain(earlier) === plain(later)) continue;
-    const both = next.resolver.typed(id, [...earlier, ...later]);
+    const both = inferInterface([...earlier, ...later], host.definitions);
     if (canonicalJson(both.contract) === canonicalJson(next.resolver.model(id).contract)) continue;
     const kept = new Set(later.map(({ at }) => at));
     const lost = new Map(

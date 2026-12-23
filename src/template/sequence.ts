@@ -5,13 +5,12 @@ import { ROOT_ID, TEXT_TAG, children, textOf } from "../core/table.ts";
 import type { Table, TableNode } from "../core/table.ts";
 import { scalarText } from "./answers.ts";
 import { TAGS, reject } from "./format.ts";
-import { evaluate } from "./evaluator.ts";
-import type { ConditionResult } from "./evaluator.ts";
+import { evaluate } from "./expression.ts";
+import type { ConditionResult } from "./expression.ts";
 import { isIsolated } from "./isolation.ts";
 import type { Resolver } from "./resolve.ts";
-import { available } from "./resolved.ts";
 import type { Resolved, Slot } from "./resolved.ts";
-import { pathOf, prop } from "./rows.ts";
+import { pathOf, prop } from "./scope.ts";
 import { placeKey } from "./units.ts";
 import type { BoundProperty, Element, Link, Piece, Sequence, Unit } from "./units.ts";
 
@@ -126,10 +125,8 @@ export class SequenceReader {
       case TAGS.binding:
       case TAGS.connection:
       case TAGS.owner:
-      case TAGS.computed:
+      case TAGS.pin:
         return;
-      case TAGS.choice:
-        return this.walk(row, context, draft);
       case TAGS.region:
         return this.region(row, context, piece(), draft);
       case TAGS.use: {
@@ -175,13 +172,13 @@ export class SequenceReader {
     region: string,
     { scope, base }: Pick<Context, "scope" | "base">,
   ): ConditionResult["state"] {
-    const expression = this.resolver.reader.expression(region);
+    const expression = this.resolver.reader.condition(region);
     if (expression === undefined) return "met";
     return evaluate(
       expression,
       (read) => this.resolver.fact(read, read.from === undefined ? scope : base),
       region,
-    ).result.state;
+    ).state;
   }
 
   private variable(row: TableNode, context: Context, draft: Draft): void {
@@ -230,7 +227,8 @@ export class SequenceReader {
   /** Follow connections outward as far as they lead. */
   private link(path: string, row: TableNode, context: Context): Link {
     const input = context.scope.inputs.get(path);
-    const answered = input !== undefined && available(input);
+    const answered =
+      input !== undefined && input.state !== "unanswered" && input.state !== "unavailable";
     let at: Context = context;
     let name = path;
     for (; at.up !== undefined; at = at.up) {

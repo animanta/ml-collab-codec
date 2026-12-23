@@ -38,19 +38,12 @@ export function* compositionOccurrences(
       yield row;
 }
 
-/** Paths that a stored expression reads, from any scope. */
-function expressionReads(value: JsonValue | undefined): JsonValue[] {
-  if (isJsonArray(value)) return value.flatMap(expressionReads);
+/** Paths that the condition of a region reads, from any scope. */
+function conditionReads(value: JsonValue | undefined): JsonValue[] {
+  if (isJsonArray(value)) return value.flatMap(conditionReads);
   if (!isJsonObject(value)) return [];
   const { read } = value;
-  return read === undefined ? Object.values(value).flatMap(expressionReads) : [read];
-}
-
-/** The input that selects one alternative of a choice of several. */
-function optionPath(table: Table, { parentId, props }: TableNode): string | undefined {
-  const { option } = props;
-  const path = parentId === null ? undefined : table.get(parentId)?.props["path"];
-  return typeof option === "string" && typeof path === "string" ? `${path}.${option}` : undefined;
+  return read === undefined ? Object.values(value).flatMap(conditionReads) : [read];
 }
 
 /** Rows addressing a related path, wherever they are. The path itself may be unused. */
@@ -58,12 +51,12 @@ export function* templatePathRows(table: Table, path: string): IterableIterator<
   const related = (value: JsonValue | undefined): boolean =>
     typeof value === "string" &&
     (`${value}.`.startsWith(`${path}.`) || `${path}.`.startsWith(`${value}.`));
-  for (const row of table.values()) {
-    if (!row.tag.startsWith("template")) continue;
-    const { path: own, to, when, expression } = row.props;
-    const reads = [...expressionReads(when), ...expressionReads(expression)];
-    if ([own, to, optionPath(table, row), ...reads].some(related)) yield row;
-  }
+  for (const row of table.values())
+    if (
+      row.tag.startsWith("template") &&
+      [row.props["path"], row.props["to"], ...conditionReads(row.props["when"])].some(related)
+    )
+      yield row;
 }
 
 function objectRead(props: JsonObject, property: string, keys: readonly string[]): JsonValue {
@@ -102,10 +95,7 @@ function read(table: Table, target: ActionRead): string {
     return canonicalJson(
       [...templatePathRows(table, target.templatePath)]
         .map(({ id, props }) =>
-          canonicalJson([
-            id,
-            ...["path", "to", "when", "expression", "option"].map((name) => props[name] ?? null),
-          ]),
+          canonicalJson([id, props["path"] ?? null, props["to"] ?? null, props["when"] ?? null]),
         )
         .sort(),
     );

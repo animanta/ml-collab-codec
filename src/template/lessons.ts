@@ -53,9 +53,22 @@ export class Lessons {
     this.kept = lessons.flatMap(({ kept }) => kept);
   }
 
-  /** Tells whether two sets of lessons say the same. */
+  /** Tells whether two sets of lessons say the same, about the same reading of the content. */
   get text(): string {
-    return JSON.stringify([[...this.shown].sort(), [...this.missing].sort()]);
+    const kept = this.kept.map(({ site, path, value, property, range }) =>
+      JSON.stringify([
+        site,
+        path,
+        value,
+        property,
+        range && [this.numbers.of(range.sequence), range.from, range.to],
+      ]),
+    );
+    return JSON.stringify([
+      [...this.shown].sort(),
+      [...this.missing].sort(),
+      [...new Set(kept)].sort(),
+    ]);
   }
 
   isShown(site: string, item: Mark | undefined): boolean | undefined {

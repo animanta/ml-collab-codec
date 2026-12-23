@@ -60,7 +60,15 @@ For each increment:
 - Remove superseded code, temporary adapters, unused exports, and dependencies.
 - Update the relevant behavioral contract or implementation inventory when needed, then continue.
 
-Keep passing prior cases. Convert minimized property-test failures to regression
+For template work, follow the [full delivery plan](PLANS.md#document-derived-templates).
+Replace superseded template contracts outright and update affected examples,
+consumers and tests together. Preserve the behavioral coverage of C21–C25.
+Legacy template compatibility is excluded. Keep established non-template
+contracts and their regression tests intact. A prototype or increment proves
+only its tested scope. Record remaining work against the full target before
+claiming progress. Only the owner can reduce the agreed scope.
+
+Keep passing prior cases within the applicable contract. Convert minimized property-test failures to regression
 fixtures with a seed and explanation. Expected states come from the behavioral specification, not snapshots
 blindly regenerated from the implementation. Never weaken an outcome solely to make
 CI green. A genuine ambiguity should be resolved explicitly in the behavioral specification before coding

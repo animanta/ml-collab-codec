@@ -1,6 +1,6 @@
 # Native templates and semantic actions
 
-This guide covers version 1. The [document-derived template design](design/document-derived-templates.md) describes the planned extension.
+This guide describes the current implementation. The [document-derived template design](design/document-derived-templates.md) replaces the component-first model. Changed template APIs and formats break compatibility. Update this guide and its examples as replacements land.
 
 Add `compositionComponents` to the host schema and permit definition and occurrence
 nodes where the host accepts template metadata. Definitions contain fixed fragment

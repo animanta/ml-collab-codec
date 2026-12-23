@@ -1063,10 +1063,12 @@ foreign edits and avoid treating equal values as proof of common authorship.
 ## 21. Native composition and guarded semantic actions
 
 The [document-derived template contract](design/document-derived-templates.md)
-extends the version 1 profile. A document serves as an implicit root. Optional
+governs template authoring and reuse. A document serves as an implicit root. Optional
 named regions identify reusable content. Infer the typed interface from native
 uses, preserving dotted paths and item identity. Naming, isolation and reuse
-are independent operations. Keep version 1 documents readable and editable.
+are independent operations. Replace changed template formats and APIs directly.
+Retire obsolete template contracts without migration or compatibility layers.
+Preserve all established Codec contracts outside templates.
 
 Matching reads a snapshot without mutation. Report structural fit, outstanding
 inputs and applicability independently. Preserve competing explanations and
@@ -1076,12 +1078,11 @@ conversion requires separate authorization and guarded validation of the
 affected structure, template and bindings. Recheck after each accepted change.
 External job execution and fallback policy belong to the host.
 
-### Version 1 compatibility
+### Persistent semantics and guarded edits
 
-The host opts into the version 1 native template component declarations and installs
-a composition candidate validator. Definition and field carriers, occurrence
-version pins, and ordered stable item rows are persisted as ordinary document
-nodes. Supplied values have one owner. The composition module derives interfaces
+The host registers native semantic elements and candidate validation. Persist
+authored uses, answers, stable item identities and any explicit references.
+An inferred interface can be rebuilt from the document. Supplied values have one owner. The composition module derives interfaces
 from scoped dotted paths, validates supplied values with the schema compiler, and
 projects fixed and bound fragment content from the same snapshot. The host chooses
 placement, trusted dependencies and result validation. Missing required answers
@@ -1091,8 +1092,8 @@ An optional transaction context adds a policy, bounded read guards and effect ru
 names to the existing request metadata. Guarded requests have a separate own
 history group and cannot be packed. The authority checks read authorization and
 captured values against its current accepted state before admitting rebased
-writes. A native rename also guards the set of occurrence IDs for its definition
-and scope. Pending renames that lack this guard must be replanned. Guards and
+writes. A native rename also guards membership of all affected uses in the resolved
+scope. Pending renames that lack this guard must be replanned. Guards and
 provenance participate in the canonical request bytes. Published and stored
 transitions omit captured read values and preserve accepted primitives, whose stable origin ordinals identify
 the corresponding planned rules. Undo and redo continue to use accepted effects

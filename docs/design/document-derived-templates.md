@@ -1,6 +1,25 @@
 # Document-derived templates and staged matching
 
-This is the target behavior for [native composition](../specification.md#21-native-composition-and-guarded-semantic-actions). The [version 1 guide](../native-templates.md) describes the existing API. See the [implementation inventory](../../PLANS.md) for status.
+This is the target behavior for [native composition](../specification.md#21-native-composition-and-guarded-semantic-actions). The [current API guide](../native-templates.md) describes the starting implementation. See the [implementation inventory](../../PLANS.md) for status.
+
+## Scope and evolution
+
+Replace a changed template contract outright. Remove superseded template
+elements, storage representations and APIs when their replacements land.
+Update in-repository template consumers, examples and fixtures together.
+Do not retain old template readers, aliases, dual writes or migration paths.
+This exception applies only to templates. Preserve the established behavior
+of the general codec, schema profiles, non-template documents, collaboration,
+history, authorization and distribution.
+
+A pinned reference identifies authored content under the current template
+contract. Independent copies, provenance, revision identity and reopening
+current documents remain required. None requires interpreting obsolete syntax.
+
+The entire design below is the delivery target. A feature that authors may
+choose to use, such as isolation or reference reuse, is still required in
+the implementation. See the [completion criteria](../acceptance.md#template-completion)
+for the evidence required across increments.
 
 ## What the author is trying to do
 

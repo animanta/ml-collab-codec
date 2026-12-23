@@ -324,7 +324,7 @@ through public APIs with deterministic host results.
 
 - Mark an existing paragraph and a structured row in two host schemas. Infer
   nested fields from dotted paths. Edit one declaration, diagnose incompatible
-  uses and reopen source and JSON with equivalent bindings. Retain v1 fixtures.
+  uses and reopen source and JSON with equivalent bindings. Update affected template fixtures to the current contract.
 - Name a region without rebinding it. Seal and copy it twice. Verify local
   answers and internal references remain independent. Diagnose crossing links.
   A pinned reference retains its revision and independent answers.
@@ -340,3 +340,25 @@ through public APIs with deterministic host results.
 - Exercise direct tool input and persistent conversion. Verify unknown duration,
   15000 and 15001 ms, stale measurement, duplicate callback, failure, fallback
   and termination. A matching query alone cannot start external work.
+
+## Template completion
+
+Require the complete [delivery matrix](../PLANS.md#document-derived-templates)
+and the scenarios above together. Keep C21–C25 behavior covered through the
+current template API. Replace fixtures and assertions tied to retired template
+syntax. Retain the established non-template suite unchanged by this exception.
+
+- Exercise the built package from two distinct host schemas, including prose
+  and structured rows. Author a pattern, reuse it on partially marked content,
+  compare direct extraction with persistent conversion, supply new inputs
+  and reopen the result. Check shared owner authorization and pinned reuse.
+- Combine guarded alternatives, computed values and multiple projections of a
+  collection. Verify exact and approximate matching, ambiguous joins, repairs,
+  constrained answers, bounded search, source attribution and undo together.
+- Run both screenplay routes through the real Codec operations. Deterministic
+  external media results are sufficient. A host substitute for missing Codec
+  inference, guards, matching or edits leaves the scenario incomplete.
+- Link each outcome to a published revision, public tests or consumer commands
+  and results. Record limitations and open follow-ups. Remove experimental
+  substitutes and obsolete template paths. A passing baseline or successful
+  demo alone provides no evidence for untested outcomes.

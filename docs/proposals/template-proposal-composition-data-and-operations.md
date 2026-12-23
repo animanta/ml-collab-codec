@@ -1,6 +1,6 @@
 # Native templates: composition, inferred data, and semantic operations
 
-The [document-derived model](../design/document-derived-templates.md) extends this component design. A separate definition and occurrence pair remains supported for version 1. Authors can derive an interface directly from native uses in the extended model.
+The [document-derived model](../design/document-derived-templates.md) supersedes this proposal wherever they differ. The definition and occurrence examples describe the starting model. Replace superseded template representations directly. Authors infer interfaces from native uses without maintaining separate declarations.
 
 ## Purpose and boundaries
 

@@ -42,8 +42,10 @@ export function* compositionOccurrences(
 function expressionReads(value: JsonValue | undefined): JsonValue[] {
   if (isJsonArray(value)) return value.flatMap(expressionReads);
   if (!isJsonObject(value)) return [];
-  const { read } = value;
-  return read === undefined ? Object.values(value).flatMap(expressionReads) : [read];
+  const { read, sum } = value;
+  if (read !== undefined) return [read];
+  const reads = Object.values(value).flatMap(expressionReads);
+  return sum === undefined ? reads : [sum, ...reads];
 }
 
 /** The input that selects one alternative of a choice of several. */

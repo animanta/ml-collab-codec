@@ -63,6 +63,7 @@ compute with its own answers, or a repetition to compute once for each
 | `subtract`                              | The first number minus the second                                         |
 | `if: [condition, a, b]`                 | `a` while the condition holds, otherwise `b`. Both need compatible types. |
 | `round: x` with `scale` and `mode`      | An exact decimal with that many fraction digits, from 0 to 50             |
+| `sum: collection` with `of: x`          | `x` of every item, added up. See [below](#add-up-a-collection).           |
 | Any [condition](template-conditions.md) | A boolean                                                                 |
 
 Integers give an integer. If one operand is an exact decimal, the result is one,
@@ -80,6 +81,23 @@ Afterwards the path accepts no answer, connection or shared owner. To compute wi
 document, use `computeValue(expression, lookup)`, which works like
 [`evaluateCondition`](template-conditions.md#evaluate-facts-without-a-document).
 
+## Add up a collection
+
+```js
+author.compute("total", { sum: "services", of: { read: "amount" } });
+```
+
+`sum` names a [collection](template-collections.md). Paths in `of` belong to the item,
+and `from: "document"` reads the document, as in a
+[condition](template-conditions.md) inside a repetition. `of` can be any numeric
+expression, also a value that the item computes or the sum of a nested collection.
+`{ sum: "services", of: { value: 1 } }` counts the items.
+
+An empty collection totals zero. One that was never supplied keeps the total pending, and so
+does an item without its amount. `waitingFor` then names the collection or the item.
+The type of `of` is the type of the total, so a mismatch is refused before any item exists.
+Which places show the items, and in which order, makes no difference.
+
 ## Count only what is selected
 
 An expression reads answers, whether or not they are shown. State the rule where it matters:
@@ -94,8 +112,8 @@ While support is not selected, its fee is `dormant` and does not have to be know
 
 ## Decisions
 
-The tests named T04 in `template-choices.test.ts`, `template-computed.test.ts` and
-`template-decimals.test.ts` hold the evidence.
+The tests named T04 in `template-choices.test.ts`, `template-computed.test.ts`,
+`template-sums.test.ts` and `template-decimals.test.ts` hold the evidence.
 
 1. **The alternatives are the declaration.** The accepted names come from the regions,
    so no list can disagree with the document. If another use of the path
@@ -114,7 +132,12 @@ The tests named T04 in `template-choices.test.ts`, `template-computed.test.ts` a
    regions and values depend on each other in a cycle.
 7. **No division.** Its result can have endless digits. Multiply by a decimal and round.
 8. **Cycles are refused when written.** The diagnostic names every value in the cycle. An
-   enclosing scope never reads a linked use, so a cycle stays within one scope.
+   enclosing scope never reads a linked use, so a cycle stays within one scope and the
+   items of its collections.
+9. **A sum depends on single fields.** An item can show its share of a total that adds up
+   another field. Only a total that needs its own result is refused.
+10. **The operand is an expression.** `units` times `rate` can be added up directly, without
+    a computed value that every item would have to carry.
 
 ## Regions and matching
 
@@ -129,8 +152,10 @@ The tests named T04 in `template-choices.test.ts`, `template-computed.test.ts` a
 
 ## Limits
 
-- The sum over a collection follows in
-  [#85](https://github.com/animanta/ml-collab-codec/issues/85).
+- `computeValue` and `evaluateCondition` have no items, so they refuse a sum. Add up the amounts
+  in the host.
+- A sum over a connected collection in a linked use takes its type from the region. Give the
+  read a `type` or `contract` if nothing in the region does.
 - An option of `many` is one path segment. A choice of `one` holds text, so it cannot
   drive a numeric property directly.
 - Rounding always gives a decimal. An integer property needs an integer expression.

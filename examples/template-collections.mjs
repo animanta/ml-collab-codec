@@ -80,5 +80,18 @@ assert.deepEqual(shown(moved), [
   ["Review 3", "Service 2"],
   ["Service May", "Review June"],
 ]);
-console.log(save(moved));
+
+// A total in prose or in a row adds up the items, whichever places show them.
+const priced = stage(moved, (author, _collections, builder) => {
+  const total = { id: "sum", tag: "price", props: { service: "Total", amount: 5 } };
+  builder.insertNode("p", 1, total);
+  author.markProperty("sum", "amount", { path: "total" });
+  author.compute("total", { sum: "services", of: { read: "amount" } });
+});
+assert.deepEqual(shown(priced)[0], ["Review 3", "Service 2", "Total 5"]);
+const added = stage(priced, (_author, collections) =>
+  collections.insertItem([], "services", 2, { name: "Audit", amount: 4, date: "July" }),
+);
+assert.deepEqual(shown(added)[0], ["Review 3", "Service 2", "Audit 4", "Total 9"]);
+console.log(save(added));
 console.log("TEMPLATE_COLLECTIONS_OK");

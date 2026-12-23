@@ -12,6 +12,7 @@ import { isIsolated, isolation } from "./isolation.ts";
 import { Interfaces } from "./infer.ts";
 import { Resolver } from "./resolve.ts";
 import { evaluate } from "./evaluator.ts";
+import { hasSum } from "./expression.ts";
 import type { ConditionResult } from "./evaluator.ts";
 import { ScopeReader } from "./scope.ts";
 import type { Contribution } from "./contribution.ts";
@@ -115,7 +116,7 @@ export class Pattern {
       expression,
       (read) => {
         const outer = read.from !== undefined;
-        const { value: _value, ...fact } = this.resolver.fact(read, outer ? base : own);
+        const { value: _value, ...fact } = this.resolver.completion.fact(read, outer ? base : own);
         const known = outer && base !== own ? document : values;
         const value = readPath(known, read.read);
         return { ...fact, ...(value === undefined ? {} : { value }) };
@@ -155,6 +156,9 @@ export class Pattern {
 /** Optional and repeated parts need a search over alternatives, which #87 adds. */
 function refuseAlternatives(reader: ScopeReader, scope: string, own: string | undefined): void {
   const { conditional, computed, uses, repeats } = reader.scope(scope);
+  const condition = own === undefined ? undefined : reader.expression(own);
+  if (own !== undefined && condition !== undefined && hasSum(condition))
+    reject(own, "a template whose condition sums a collection cannot be matched yet");
   const [repeat] = repeats;
   if (repeat !== undefined)
     reject(repeat.id, "a template with a repetition inside it cannot be matched yet");

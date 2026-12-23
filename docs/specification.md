@@ -1118,7 +1118,9 @@ one for each alternative, within optional limits. A computed value is derived fr
 expression at every projection and never stored, answered or shared. Its type is known
 before its inputs are answered. It is pending while an answer it depends on is missing.
 Integers and decimals stay exact, and only an explicit rounding drops digits. A cycle is
-refused and names every value in it.
+refused and names every value in it. A sum adds an expression up over the items of a
+collection, wherever they are shown. It is zero for an empty collection and pending for one
+that was never supplied.
 
 ### Matching
 

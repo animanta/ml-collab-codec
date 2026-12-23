@@ -77,6 +77,8 @@ author.compute("cost", { multiply: [{ read: "units" }, { read: "rate" }] }, repe
 The expression reads fields of the item. Values of the document need `from: "document"`,
 because a connection belongs to one place and the result has to be the same in all.
 
+A total of the document can [add up the items](template-choices.md#add-up-a-collection).
+
 ## Read and write back
 
 `projectTemplate` reports the collection as an input whose `items` lists the item IDs in
@@ -139,7 +141,6 @@ its own collection.
 - `planTemplateRename` renames the collection path, not a field of its items. This follows in
   [#80](https://github.com/animanta/ml-collab-codec/issues/80).
 - A region inside repeated content, or inside an item's answer, cannot be isolated in place.
-- The sum over a collection follows in [#85](https://github.com/animanta/ml-collab-codec/issues/85).
 - A value computed for an item of a nested collection cannot read the item around it. Items
   connected into a use of an isolated region cannot compute with `from: "document"`.
 - An item cannot take a value from [another document](shared-values.md). Connect it to a

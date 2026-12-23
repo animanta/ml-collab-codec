@@ -5,8 +5,9 @@ import type { Table, TableNode } from "../core/table.ts";
 import type { JsonObject } from "../core/types.ts";
 import { isJsonObject } from "../core/types.ts";
 import { checkChoice, choiceFacts, selected } from "./choice.ts";
-import { parseExpression, readsOf } from "./expression.ts";
+import { parseExpression } from "./expression.ts";
 import type { Expression, TemplateRead } from "./expression.ts";
+import { usesOf } from "./reach.ts";
 import { reroot } from "./contribution.ts";
 import type { Contribution } from "./contribution.ts";
 import { hostContract } from "./host-contract.ts";
@@ -291,24 +292,14 @@ export class ScopeReader {
    * addressed to it, once for each row however often its region is repeated.
    */
   private expressionReads(id: string, rows: readonly TableNode[]): Contribution[] {
-    const reads = (at: string, wanted: (read: TemplateRead) => boolean): Contribution[] => {
+    const uses = ({ id: at }: TableNode, from: TemplateRead["from"]): Contribution[] => {
       const expression = this.expressions.get(at);
-      const found = expression === undefined ? [] : readsOf(expression).filter(wanted);
-      return found.flatMap(({ read: path, type, contract }) =>
-        [contract ?? {}, type === undefined ? {} : { type }].map((facts) => ({
-          path,
-          facts,
-          at,
-          content: false,
-          optional: false,
-        })),
-      );
+      return expression === undefined ? [] : usesOf(expression, at, from);
     };
-    const local = rows.flatMap((row) => reads(row.id, ({ from }) => from === undefined));
-    const outer = this.addressing(id).flatMap((row) =>
-      reads(row.id, ({ from }) => from !== undefined),
-    );
-    return [...local, ...outer];
+    return [
+      ...rows.flatMap((row) => uses(row, undefined)),
+      ...this.addressing(id).flatMap((row) => uses(row, "document")),
+    ];
   }
 
   /** Host facts, an authored contract and a plain type merge like facts from separate uses. */

@@ -5,7 +5,6 @@ import { ROOT_ID, TEXT_TAG, children, textOf } from "../core/table.ts";
 import type { Table, TableNode } from "../core/table.ts";
 import { scalarText } from "./answers.ts";
 import { TAGS, reject } from "./format.ts";
-import { evaluate } from "./evaluator.ts";
 import type { ConditionResult } from "./evaluator.ts";
 import { isIsolated } from "./isolation.ts";
 import type { Resolver } from "./resolve.ts";
@@ -182,13 +181,7 @@ export class SequenceReader {
     region: string,
     { scope, base }: Pick<Context, "scope" | "base">,
   ): ConditionResult["state"] {
-    const expression = this.resolver.reader.expression(region);
-    if (expression === undefined) return "met";
-    return evaluate(
-      expression,
-      (read) => this.resolver.fact(read, read.from === undefined ? scope : base),
-      region,
-    ).result.state;
+    return this.resolver.completion.condition(region, scope, base)?.state ?? "met";
   }
 
   private variable(row: TableNode, context: Context, draft: Draft): void {

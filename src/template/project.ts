@@ -7,12 +7,10 @@ import type { ComponentNode, ContentItem, JsonValue } from "../core/types.ts";
 import { scalarText } from "./answers.ts";
 import { definitionKeys, hiddenRegion, joinText, rekey, withoutHidden } from "./content.ts";
 import { itemView, orderItems } from "./collection.ts";
-import { evaluate } from "./evaluator.ts";
 import type { ConditionResult } from "./evaluator.ts";
-import type { TemplateRead } from "./expression.ts";
 import { TAGS, reject } from "./format.ts";
 import type { OwnerReads } from "./owners.ts";
-import { addresses, available, markLive, missingAnswers, sourcesOf } from "./resolved.ts";
+import { addresses, available, markLive, missingAnswers } from "./resolved.ts";
 import type { BoundNode, Resolved, Slot } from "./resolved.ts";
 import type { TemplateScope } from "./projection.ts";
 import { Interfaces } from "./infer.ts";
@@ -174,16 +172,10 @@ export class Projector {
   }
 
   private condition(row: TableNode, scope: Resolved): ConditionResult["state"] {
-    const expression = this.resolver.reader.expression(row.id);
-    if (expression === undefined) return "met";
-    const source = ({ from }: TemplateRead): Resolved => (from === undefined ? scope : scope.base);
-    const { result, skipped } = evaluate(
-      expression,
-      (read) => this.resolver.fact(read, source(read)),
-      row.id,
-    );
+    const condition = this.resolver.completion.condition(row.id, scope);
+    if (condition === undefined) return "met";
+    const { state, reads, live, waiting } = condition;
     const dormant = this.state === "unmet";
-    const { reads, live, waiting } = sourcesOf(expression, result, skipped, source);
     if (!dormant) for (const read of live) markLive(read.scope, read.path);
     // Content that is shown twice evaluates its regions twice in the scope that owns it.
     const owner = scope.item ?? scope;
@@ -192,12 +184,12 @@ export class Projector {
     const earlier = owner.conditions.get(region);
     owner.conditions.set(region, {
       region,
-      state: result.state,
+      state,
       reads: addresses(reads),
       waitingFor: missingAnswers(waiting),
       dormant: dormant && earlier?.dormant !== false,
     });
-    return result.state;
+    return state;
   }
 
   /** Uses are known only after the whole document has been rendered. */

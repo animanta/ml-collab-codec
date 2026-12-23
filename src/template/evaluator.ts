@@ -10,7 +10,7 @@ import {
 import type { Decimal } from "../core/decimal.ts";
 import type { JsonObject, JsonValue } from "../core/types.ts";
 import { isJsonArray } from "../core/types.ts";
-import { COMPARISONS, parseExpression, readsOf } from "./expression.ts";
+import { COMPARISONS, hasSum, parseExpression, readsOf } from "./expression.ts";
 import type { Expression, TemplateExpression, TemplateRead } from "./expression.ts";
 import { reject } from "./format.ts";
 
@@ -99,6 +99,7 @@ class Evaluator {
       const value = isDecimal(term.value) ? roundDecimal(term.value, scale, mode) : undefined;
       return { ...none, type: "decimal", value, waiting: term.waiting, label: '"round"' };
     }
+    if (expression.kind === "sum") return this.sum(expression);
     const { operator, operands } = expression;
     const terms = operands.map((operand) => this.term(operand));
     if (operator === "if") return this.choose(expression, terms);
@@ -166,6 +167,18 @@ class Evaluator {
     const value = values.length === terms.length ? values.reduce(apply[operator]) : undefined;
     const waiting = terms.flatMap((term) => term.waiting);
     return { ...none, type, value, waiting, label: `"${operator}"` };
+  }
+
+  /** The operand gives the type, so an empty collection totals a typed zero. */
+  private sum({ read, operand, items }: Extract<Expression, { kind: "sum" }>): Term {
+    const { type } = this.exact("sum", this.term(operand));
+    const label = '"sum"';
+    if (items === undefined) return { ...none, type, value: undefined, waiting: [read], label };
+    const terms = items.map((item) => this.exact("sum", this.term(item)));
+    const values = terms.map(({ value }) => value).filter(isDecimal);
+    const zero: Decimal = { units: 0n, scale: 0 };
+    const value = values.length === terms.length ? values.reduce(addDecimals, zero) : undefined;
+    return { ...none, type, value, waiting: terms.flatMap(({ waiting }) => waiting), label };
   }
 
   private choose(expression: Expression, terms: readonly Term[]): Term {
@@ -302,6 +315,11 @@ function stored(type: TermType, value: boolean | string | Decimal, at: string) {
     : text;
 }
 
+function parseAlone(expression: TemplateExpression, at: string): Expression {
+  const parsed = parseExpression(expression as JsonValue, at);
+  return hasSum(parsed) ? reject(at, '"sum" needs the items of a document') : parsed;
+}
+
 /**
  * Evaluate a condition over facts that the host supplies, for example a measured duration.
  * Nothing is read from or written to a document. A condition that does not fit its inputs
@@ -311,7 +329,7 @@ export function evaluateCondition(
   condition: TemplateExpression,
   lookup: (read: TemplateRead) => ConditionInput,
 ): ConditionResult {
-  return evaluate(parseExpression(condition as JsonValue, "condition"), lookup, "condition").result;
+  return evaluate(parseAlone(condition, "condition"), lookup, "condition").result;
 }
 
 /** Compute a value over facts that the host supplies, under the same rules. */
@@ -319,6 +337,5 @@ export function computeValue(
   expression: TemplateExpression,
   lookup: (read: TemplateRead) => ConditionInput,
 ): ComputedResult {
-  return compute(parseExpression(expression as JsonValue, "expression"), lookup, "expression")
-    .result;
+  return compute(parseAlone(expression, "expression"), lookup, "expression").result;
 }

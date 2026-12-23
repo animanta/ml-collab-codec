@@ -1,18 +1,14 @@
 import type { TableNode } from "../core/table.ts";
-import type { JsonObject } from "../core/types.ts";
-import { compute } from "./evaluator.ts";
-import type { ConditionInput } from "./evaluator.ts";
-import { readsOf } from "./expression.ts";
-import type { Expression, TemplateRead } from "./expression.ts";
+import type { Expression } from "./expression.ts";
 import { reject, within } from "./format.ts";
-import { sourcesOf } from "./resolved.ts";
-import type { Computation, Resolved } from "./resolved.ts";
 import { pathOf } from "./rows.ts";
 
 export interface ComputedRow {
   readonly row: TableNode;
   readonly path: string;
   readonly expression: Expression;
+  /** Collections that lead to the item it belongs to. See `levelOf`. */
+  readonly level: string;
 }
 
 /** Whether two paths name the same value, or one contains the other. */
@@ -20,10 +16,42 @@ export function overlaps(a: string, b: string): boolean {
   return within(a, b) || within(b, a);
 }
 
+/** The level of the items of a collection. The scope itself has the level "". */
+export function levelOf(level: string, path: string): string {
+  return level === "" ? path : `${level}/${path}`;
+}
+
+export function collectionsOf(level: string): readonly string[] {
+  return level === "" ? [] : level.split("/");
+}
+
+type Need = readonly [level: string, path: string];
+
+/** What an expression reads at each level. `root` is the level of the document, if it is one. */
+function needsOf(item: Expression, level: string | undefined, root: string | undefined): Need[] {
+  switch (item.kind) {
+    case "value":
+      return [];
+    case "read": {
+      const at = item.read.from === undefined ? level : root;
+      return at === undefined ? [] : [[at, item.read.read]];
+    }
+    case "round":
+      return needsOf(item.operand, level, root);
+    case "operation":
+      return item.operands.flatMap((operand) => needsOf(operand, level, root));
+    case "sum": {
+      const at = item.read.from === undefined ? level : root;
+      const items = at === undefined ? undefined : levelOf(at, item.read.read);
+      return needsOf(item.operand, items, root);
+    }
+  }
+}
+
 /**
- * Group the computed values of one scope so that each group reads only earlier ones. Values
- * of an enclosing scope are complete before a linked use is resolved, so they cannot take part
- * in a cycle.
+ * Group computed values so that each group reads only earlier ones. Items and the scope that
+ * holds them can read each other, so they are ordered together. Values of an enclosing scope
+ * are complete before a linked use is resolved, so they cannot take part in a cycle.
  */
 export function computationOrder(
   items: readonly ComputedRow[],
@@ -31,17 +59,16 @@ export function computationOrder(
 ): readonly (readonly ComputedRow[])[] {
   for (const [index, item] of items.entries())
     for (const other of items.slice(0, index))
-      if (overlaps(item.path, other.path))
+      if (item.level === other.level && overlaps(item.path, other.path))
         reject([other.row.id, item.row.id], `${item.path}: computed more than once`, item.path);
   const needs = new Map(
-    items.map((item) => [
-      item,
-      items.filter((other) =>
-        readsOf(item.expression).some(
-          ({ read, from }) => (from === undefined || isDocument) && overlaps(read, other.path),
-        ),
-      ),
-    ]),
+    items.map((item) => {
+      const reads = needsOf(item.expression, item.level, isDocument ? "" : undefined);
+      const needed = items.filter((other) =>
+        reads.some(([level, path]) => level === other.level && overlaps(path, other.path)),
+      );
+      return [item, needed];
+    }),
   );
   const groups: ComputedRow[][] = [];
   const done = new Set<ComputedRow>();
@@ -67,36 +94,16 @@ function cycle(
     trail.push(next);
     next = needs.get(next)?.find((other) => left.includes(other));
   }
-  const loop = trail.slice(next === undefined ? 0 : trail.indexOf(next));
+  return refuseCycle(trail.slice(next === undefined ? 0 : trail.indexOf(next)));
+}
+
+export function refuseCycle(loop: readonly ComputedRow[]): never {
   const paths = [...loop, ...loop.slice(0, 1)].map(({ path }) => path);
   return reject(
     loop.map(({ row }) => row.id),
     `computed values depend on each other: ${paths.join(" reads ")}`,
     paths[0],
   );
-}
-
-/** Evaluate one computed value over the values that its scopes hold so far. */
-export function computeIn(
-  { row, path, expression }: ComputedRow,
-  scopeOf: (read: TemplateRead) => Resolved,
-  fact: (read: TemplateRead, scope: Resolved) => ConditionInput,
-): Computation {
-  const { result, skipped } = compute(expression, (read) => fact(read, scopeOf(read)), row.id);
-  return {
-    row: row.id,
-    path,
-    value: result.value,
-    ...sourcesOf(expression, result, skipped, scopeOf),
-  };
-}
-
-/** The type a computed value gives to its path, whether or not its inputs are answered. */
-export function computedFacts(
-  { row, expression }: ComputedRow,
-  contractOf: (read: TemplateRead) => ConditionInput,
-): JsonObject {
-  return compute(expression, contractOf, row.id).result.contract;
 }
 
 /** A computed value is never stored, supplied by a link or shared from elsewhere. */

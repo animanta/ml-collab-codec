@@ -3,7 +3,8 @@ import type { JsonObject, JsonValue } from "../core/types.ts";
 import { readPath } from "../composition/native.ts";
 import type { ConditionResult } from "./evaluator.ts";
 import { readsOf } from "./expression.ts";
-import type { Expression, TemplateRead } from "./expression.ts";
+import type { TemplateRead } from "./expression.ts";
+import type { Bound } from "./reach.ts";
 import { within } from "./format.ts";
 import type { Interface } from "./interface.ts";
 import type { TemplateOwner } from "./owners.ts";
@@ -89,7 +90,7 @@ interface Source {
   readonly path: string;
 }
 
-interface Sources {
+export interface Sources {
   readonly reads: readonly Source[];
   /** Reads that the result depends on now. */
   readonly live: readonly Source[];
@@ -152,23 +153,27 @@ function ownerOf(scope: Resolved, path: string): TemplateInputAddress {
 
 /** What an evaluated expression read, and what its result depends on. */
 export function sourcesOf(
-  expression: Expression,
+  { expression, places }: Bound,
   { waitingFor }: { readonly waitingFor: readonly TemplateRead[] },
   skipped: ReadonlySet<TemplateRead>,
-  scopeOf: (read: TemplateRead) => Resolved,
 ): Sources {
   const reads = readsOf(expression);
+  const waiting = new Set(waitingFor);
   const at = (list: readonly TemplateRead[]): Source[] =>
-    list.map((read) => ({ scope: scopeOf(read), path: read.read }));
+    list.flatMap((read) => {
+      const scope = places.get(read)?.scope;
+      return scope === undefined ? [] : [{ scope, path: read.read }];
+    });
+  const known = (read: TemplateRead): boolean => {
+    const scope = places.get(read)?.scope;
+    return (
+      scope !== undefined &&
+      (scope.collections.has(read.read) || readPath(scope.values, read.read) !== undefined)
+    );
+  };
   return {
     reads: at(reads),
-    live: at(
-      reads.filter(
-        (read) =>
-          !skipped.has(read) &&
-          (waitingFor.includes(read) || readPath(scopeOf(read).values, read.read) !== undefined),
-      ),
-    ),
+    live: at(reads.filter((read) => !skipped.has(read) && (waiting.has(read) || known(read)))),
     waiting: at(waitingFor),
   };
 }

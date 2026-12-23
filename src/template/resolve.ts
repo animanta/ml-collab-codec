@@ -1,20 +1,17 @@
-import { readPath, segments } from "../composition/native.ts";
+import { readPath } from "../composition/native.ts";
 import { children } from "../core/table.ts";
 import type { TableNode } from "../core/table.ts";
 import type { JsonValue } from "../core/types.ts";
-import { checkCarriers, effectiveValues, readAnswer, scalarText, typedSites } from "./answers.ts";
+import { checkCarriers, readAnswer, scalarText, typedSites } from "./answers.ts";
 import { shareMembers } from "./collection.ts";
-import { checkSelection, settledOptions } from "./choice.ts";
-import { computeIn, overlaps, refuseCarriers } from "./computed.ts";
-import type { ConditionInput } from "./evaluator.ts";
-import type { TemplateRead } from "./expression.ts";
+import { Completion } from "./completion.ts";
+import { refuseCarriers } from "./computed.ts";
 import { reject, within } from "./format.ts";
 import type { Interfaces, Rules } from "./infer.ts";
-import { inputsOf } from "./inputs.ts";
 import type { Link } from "./inputs.ts";
 import { contractAt } from "./interface.ts";
 import type { Interface, ItemInterface } from "./interface.ts";
-import { connectedOwners, omit, supplyOwners, withoutUnavailable } from "./owners.ts";
+import { connectedOwners, supplyOwners } from "./owners.ts";
 import type { OwnerReads } from "./owners.ts";
 import type { Collection, Resolved, Slot } from "./resolved.ts";
 import { pathOf, prop } from "./rows.ts";
@@ -40,11 +37,15 @@ export class Resolver {
     ReadonlyMap<string, readonly TableNode[]>
   >();
 
+  readonly completion: Completion;
+
   constructor(
     readonly reader: ScopeReader,
     private readonly reads: OwnerReads,
     readonly interfaces: Interfaces,
-  ) {}
+  ) {
+    this.completion = new Completion(reader, interfaces);
+  }
 
   /** The same interfaces over a later table whose uses and contracts did not change. */
   over(reader: ScopeReader): Resolver {
@@ -54,7 +55,9 @@ export class Resolver {
   resolve(id: string, instance: readonly string[], outer?: Resolved): Resolved {
     const { bindings } = this.reader.scope(id);
     const rules = this.interfaces.rules([id], this.reader.baseOf(id) === id);
+    this.completion.start();
     const scope = this.build({ id, instance, outer }, this.interfaces.model(id), rules, bindings);
+    this.completion.finish();
     scope.unused.push(...this.idleConnections(id));
     return scope;
   }
@@ -91,7 +94,11 @@ export class Resolver {
       const model =
         own.length === 0
           ? shared.model
-          : this.interfaces.infer([...shared.uses, ...own], rules, () => holder.base.model);
+          : this.interfaces.infer(
+              [...shared.uses, ...own],
+              [...shared.repeats, item.id],
+              () => holder.base.model,
+            );
       const site = { id: item.id, instance: [...holder.instance, item.id], holder };
       return this.build(site, model, rules, this.reader.allBindings());
     });
@@ -161,8 +168,7 @@ export class Resolver {
         this.reads,
       ),
     ];
-    this.fill(self, supplied, rules);
-    // Computed values of items can read this scope, so its own values are complete by now.
+    this.completion.open(self, rules, links);
     for (const row of collections) {
       const path = pathOf(row);
       const shared = model.collections.get(path);
@@ -170,7 +176,6 @@ export class Resolver {
       else if (used(path)) reject(row.id, `${path}: expected a value, not a collection`, path);
       else unused.push(row.id);
     }
-    self.inputs = inputsOf(self, links);
     return self;
   }
 
@@ -207,52 +212,5 @@ export class Resolver {
     const untyped =
       contractAt(model, path)?.["type"] === "string" && typedSites(model, path).length === 0;
     return (untyped ? scalarText(value) : undefined) ?? value;
-  }
-
-  /** Add the values that follow from the supplied ones, then check the whole scope. */
-  private fill(self: Resolved, supplied: Supplied, { choices, computed }: Rules): void {
-    const settled: Supplied = new Map();
-    const pending: string[] = [];
-    const update = (): void => {
-      const values = effectiveValues(self.model, new Map([...supplied, ...settled]));
-      // A default must not stand in for a computed value that is still unknown.
-      self.values = withoutUnavailable(
-        pending.reduce((rest, path) => omit(rest, segments(path)), values),
-        self.owners,
-      );
-    };
-    pending.push(...computed.flat().map(({ path }) => path));
-    update();
-    for (const row of choices)
-      for (const path of settledOptions(this.reader.table, row, self.values))
-        settled.set(path, { value: false, at: row.id });
-    if (settled.size > 0) update();
-    for (const group of computed) {
-      for (const item of group) {
-        const computation = computeIn(
-          item,
-          ({ from }) => (from === undefined ? self : self.base),
-          (read, scope) => this.fact(read, scope),
-        );
-        self.computations.set(item.path, computation);
-        const { value, row } = computation;
-        if (value === undefined) continue;
-        supplied.set(item.path, { value, at: row });
-        pending.splice(pending.indexOf(item.path), 1);
-      }
-      update();
-    }
-    for (const row of choices)
-      checkSelection(this.reader.table, row, self.values, (path) =>
-        [...supplied].flatMap(([key, { at }]) => (overlaps(key, path) ? [at] : [])),
-      );
-  }
-
-  fact(read: TemplateRead, { item, links, outer, model, values }: Resolved): ConditionInput {
-    const link = links.find(({ path }) => within(read.read, path));
-    if (item !== undefined && link !== undefined && outer !== undefined)
-      return this.fact({ read: link.to + read.read.slice(link.path.length) }, outer);
-    const value = readPath(values, read.read);
-    return { ...this.interfaces.declared(model, read), ...(value === undefined ? {} : { value }) };
   }
 }

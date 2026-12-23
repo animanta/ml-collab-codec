@@ -33,7 +33,9 @@ export type TemplateExpression =
   | { readonly multiply: readonly TemplateExpression[] }
   /** A condition, the result while it holds and the result otherwise. */
   | { readonly if: readonly [TemplateExpression, TemplateExpression, TemplateExpression] }
-  | { readonly round: TemplateExpression; readonly scale: number; readonly mode: RoundingMode };
+  | { readonly round: TemplateExpression; readonly scale: number; readonly mode: RoundingMode }
+  /** Adds up `of` for every item of the collection `sum`. Paths in `of` belong to the item. */
+  | { readonly sum: string; readonly from?: "document"; readonly of: TemplateExpression };
 
 export const COMPARISONS: Readonly<Record<string, (order: number) => boolean>> = {
   equals: (order) => order === 0,
@@ -70,19 +72,31 @@ export type Expression =
       readonly operand: Expression;
       readonly scale: number;
       readonly mode: RoundingMode;
+    }
+  | {
+      readonly kind: "sum";
+      /** The collection. */
+      readonly read: TemplateRead;
+      readonly operand: Expression;
+      /** The operand of each item, once the collection is known. See `bind`. */
+      readonly items?: readonly Expression[];
     };
+
+function checkPath(path: string, from: JsonValue | undefined, at: string): void {
+  try {
+    segments(path);
+  } catch (error) {
+    reject(at, contractProblem(error), path);
+  }
+  if (from !== undefined && from !== "document") reject(at, '"from" accepts only "document"', path);
+}
 
 function parseRead(raw: JsonObject, at: string): Expression {
   const { read, from, type, contract, ...extra } = raw;
   if (typeof read !== "string") return reject(at, '"read" needs a path');
-  try {
-    segments(read);
-  } catch (error) {
-    reject(at, contractProblem(error), read);
-  }
+  checkPath(read, from, at);
   const unknown = Object.keys(extra)[0];
   if (unknown !== undefined) reject(at, `"read" does not accept "${unknown}"`, read);
-  if (from !== undefined && from !== "document") reject(at, '"from" accepts only "document"', read);
   if (type !== undefined && type !== "string" && type !== "integer" && type !== "boolean")
     reject(at, "an expression reads a string, integer or boolean", read);
   if (contract !== undefined && !isJsonObject(contract))
@@ -91,7 +105,7 @@ function parseRead(raw: JsonObject, at: string): Expression {
     kind: "read",
     read: {
       read,
-      ...(from === undefined ? {} : { from }),
+      ...(from === undefined ? {} : { from: "document" }),
       ...(type === undefined ? {} : { type }),
       ...(contract === undefined ? {} : { contract }),
     },
@@ -115,12 +129,27 @@ function parseRound(raw: JsonObject, at: string, depth: number): Expression {
   };
 }
 
+function parseSum(raw: JsonObject, at: string, depth: number): Expression {
+  const { sum, from, of: operand, ...extra } = raw;
+  if (typeof sum !== "string") return reject(at, '"sum" needs the path of a collection');
+  checkPath(sum, from, at);
+  const unknown = Object.keys(extra)[0];
+  if (unknown !== undefined) reject(at, `"sum" does not accept "${unknown}"`, sum);
+  if (operand === undefined) return reject(at, '"sum" needs "of", the amount of one item', sum);
+  return {
+    kind: "sum",
+    read: { read: sum, ...(from === undefined ? {} : { from: "document" }) },
+    operand: parseExpression(operand, at, depth + 1),
+  };
+}
+
 /** Check the shape of a stored expression. Types are checked when its inputs are known. */
 export function parseExpression(raw: JsonValue, at: string, depth = 0): Expression {
   if (depth > MAX_DEPTH) reject(at, "the expression is nested too deeply");
   if (!isJsonObject(raw)) return reject(at, "an expression must be an object with one operator");
   if (raw["read"] !== undefined) return parseRead(raw, at);
   if (raw["round"] !== undefined) return parseRound(raw, at, depth);
+  if (raw["sum"] !== undefined) return parseSum(raw, at, depth);
   const [entry, ...others] = Object.entries(raw);
   if (entry === undefined || others.length > 0)
     return reject(at, "an expression must be an object with one operator");
@@ -144,10 +173,32 @@ export function parseExpression(raw: JsonValue, at: string, depth = 0): Expressi
   return { kind: "operation", operator, operands };
 }
 
+/** Reads of the expression's own scope and the document. Those of items follow once bound. */
 export function readsOf(expression: Expression): readonly TemplateRead[] {
-  if (expression.kind === "read") return [expression.read];
-  if (expression.kind === "round") return readsOf(expression.operand);
-  return expression.kind === "value" ? [] : expression.operands.flatMap(readsOf);
+  switch (expression.kind) {
+    case "read":
+      return [expression.read];
+    case "round":
+      return readsOf(expression.operand);
+    case "value":
+      return [];
+    case "operation":
+      return expression.operands.flatMap(readsOf);
+    case "sum": {
+      const { read, operand, items } = expression;
+      const inner =
+        items?.flatMap(readsOf) ?? readsOf(operand).filter(({ from }) => from !== undefined);
+      return [read, ...inner];
+    }
+  }
+}
+
+export function hasSum(expression: Expression): boolean {
+  if (expression.kind === "round") return hasSum(expression.operand);
+  return (
+    expression.kind === "sum" ||
+    (expression.kind === "operation" && expression.operands.some(hasSum))
+  );
 }
 
 /** The property that stores an expression in rows of this kind. */
@@ -155,7 +206,10 @@ export function expressionProperty(tag: string): "when" | "expression" | undefin
   return tag === TAGS.region ? "when" : tag === TAGS.computed ? "expression" : undefined;
 }
 
-/** Rewrite the reads of a stored expression. Returns the same object when none changed. */
+/**
+ * Rewrite the reads of a stored expression, except those of items. The path of a sum can change
+ * too. Returns the same object when none changed.
+ */
 export function mapReads(raw: JsonValue, map: (read: TemplateRead) => TemplateRead): JsonValue {
   if (isJsonArray(raw)) {
     const items = raw.map((item) => mapReads(item, map));
@@ -163,6 +217,12 @@ export function mapReads(raw: JsonValue, map: (read: TemplateRead) => TemplateRe
   }
   if (!isJsonObject(raw)) return raw;
   if (raw["read"] !== undefined) return map(raw as unknown as TemplateRead) as unknown as JsonValue;
+  const { sum, from, of: operand } = raw;
+  if (typeof sum === "string" && operand !== undefined) {
+    const { read } = map({ read: sum, ...(from === undefined ? {} : { from: "document" }) });
+    const next = mapReads(operand, (item) => (item.from === undefined ? item : map(item)));
+    return read === sum && next === operand ? raw : { ...raw, sum: read, of: next };
+  }
   const entries = Object.entries(raw).map(([key, item]) => [key, mapReads(item, map)] as const);
   return entries.some(([key, item]) => item !== raw[key]) ? Object.fromEntries(entries) : raw;
 }

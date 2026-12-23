@@ -57,8 +57,7 @@ will replace or finish it. Only an explicit owner decision changes scope.
 | Verify both workflows and both purposes together on two host schemas using the public package                                                 | [#91](https://github.com/animanta/ml-collab-codec/issues/91) after all rows above                                                                                                                                                                                                                                                                                                                                              | Open    | T01–T07   |
 
 The native format in [#80](https://github.com/animanta/ml-collab-codec/issues/80) is settled. See the
-[format decisions](docs/template-variables.md#format-decisions). [#80](https://github.com/animanta/ml-collab-codec/issues/80) stays open for renaming
-a path, indexed reevaluation, and removing the earlier `composition*` elements with their
+[format decisions](docs/template-variables.md#format-decisions). [#80](https://github.com/animanta/ml-collab-codec/issues/80) stays open for removing the earlier `composition*` elements with their
 fixtures. That removal also needs repetition from [#84](https://github.com/animanta/ml-collab-codec/issues/84) and conditions from
 [#85](https://github.com/animanta/ml-collab-codec/issues/85). Conversion of a match into a linked use remains in [#81](https://github.com/animanta/ml-collab-codec/issues/81).
 

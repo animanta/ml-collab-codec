@@ -1,7 +1,7 @@
 import { captureBootstrap } from "./join.ts";
 import type { ParticipantViewArtifact } from "./participant-view.ts";
 import { participantViewArtifact } from "./participant-view.ts";
-import { compositionOccurrences } from "./action-guards.ts";
+import { compositionOccurrences, templatePathRows } from "./action-guards.ts";
 import type { JsonValue } from "./types.ts";
 import type { Change } from "./change.ts";
 import { destroyedNodes, requiredNodes, subtreeIds } from "./change.ts";
@@ -140,12 +140,17 @@ export class RestrictedAuthority {
       validators,
       authorize: (actor, changes, current) => this.scopedAllowed(actor, changes, current),
       authorizeActionReads: (actor, reads, current) =>
-        reads.every(({ node, property, occurrenceScope }) => {
+        reads.every(({ node, property, occurrenceScope, templatePath }) => {
           const row = current.get(node);
           if (row === undefined || !canSee(current, profile, node, actor)) return false;
           if (occurrenceScope !== undefined) {
             if (row.tag !== "compositionDefinition") return false;
             for (const { id } of compositionOccurrences(current, node, occurrenceScope))
+              if (!canSee(current, profile, id, actor)) return false;
+            return true;
+          }
+          if (templatePath !== undefined) {
+            for (const { id } of templatePathRows(current, templatePath))
               if (!canSee(current, profile, id, actor)) return false;
             return true;
           }

@@ -116,8 +116,8 @@ Component options: `identity` (`"stable"` nodes carry persistent ids), `content.
 (`"mixed"` text and components, `"element"` components only — whitespace between them is
 formatting, `"none"`), `content.allowedTags`, and `regionOwner` (a string property that
 makes the component a visibility region; see [Collaboration](collaboration.md)).
-`suppliesProperty: { node, property }` names two string properties of the component.
-While an instance exists, the node with the ID in the first may omit the property named by
+`suppliesProperty: { node, property, tags }` names two string properties of the component
+and the tags it may supply. While an instance exists, the node with the ID in the first may omit the property named by
 the second, even a required one, and receives no default for it. Other nodes keep their
 requirements. [Template bindings](template-variables.md) use this. A schema
 with `unknownComponents: "preserve"` keeps undeclared tags opaquely instead of rejecting

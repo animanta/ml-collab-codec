@@ -58,8 +58,13 @@ export interface ComponentDefinition {
   /**
    * String properties naming a node ID and one of its properties. While an instance
    * exists, the named node may omit that property: its value is supplied elsewhere.
+   * Only nodes with one of `tags` may omit a property this way.
    */
-  readonly suppliesProperty?: { readonly node: string; readonly property: string };
+  readonly suppliesProperty?: {
+    readonly node: string;
+    readonly property: string;
+    readonly tags: readonly string[];
+  };
 }
 
 /**

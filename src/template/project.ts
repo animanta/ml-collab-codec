@@ -1,37 +1,19 @@
-import { readPath } from "../composition/native.ts";
 import { DOCUMENT_LIMITS, normalizeDocument } from "../core/document-check.ts";
 import { publicId } from "../core/supplied.ts";
 import type { SchemaProfile } from "../core/schema.ts";
 import { ROOT_ID, TEXT_TAG, children, textOf } from "../core/table.ts";
 import type { Table, TableNode } from "../core/table.ts";
-import type { ComponentNode, ContentItem, JsonObject, JsonValue } from "../core/types.ts";
-import { checkCarriers, effectiveValues, readAnswer, scalarText } from "./answers.ts";
+import type { ComponentNode, ContentItem, JsonValue } from "../core/types.ts";
+import { scalarText } from "./answers.ts";
 import { joinText, rekey, withoutVariables } from "./content.ts";
-import { TAGS, reject, within } from "./format.ts";
+import { TAGS, reject } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
-import { contractAt, inferInterface } from "./interface.ts";
-import type { Interface } from "./interface.ts";
+import { Resolver } from "./resolve.ts";
+import type { Resolved, Slot, TemplateInput } from "./resolve.ts";
 import { ScopeReader, pathOf, prop } from "./scope.ts";
 
 /** Bounds nested linked uses, whose expansion can grow faster than the document. */
 const MAX_INSTANCES = 10_000;
-
-export interface TemplateInput {
-  readonly path: string;
-  /** The merged contract, or undefined for document content. */
-  readonly contract: JsonObject | undefined;
-  /** Variables and bindings that use the path. Sites inside a linked use carry its ID. */
-  readonly sites: readonly string[];
-  readonly state: "answered" | "default" | "fixed" | "unanswered";
-  /** The current JSON value. Document content appears only in the projection. */
-  readonly value?: JsonValue;
-  /** Path in the enclosing scope that supplies this input. */
-  readonly connectedTo?: string;
-  /** Required members still absent from a partly supplied object. */
-  readonly missing?: readonly string[];
-  /** Every use is a property that the host lets a document omit. */
-  readonly optional: boolean;
-}
 
 export interface TemplateScope {
   /** Linked uses from the outermost inward. Empty for the document itself. */
@@ -54,26 +36,10 @@ export interface TemplateProjection {
   readonly detached: readonly string[];
 }
 
-interface Slot {
-  readonly nodes: readonly TableNode[];
-  readonly scope: Resolved;
-  shown: boolean;
-}
-
-interface Resolved {
-  inputs: ReadonlyMap<string, TemplateInput>;
-  values: JsonObject;
-  readonly slots: ReadonlyMap<string, Slot>;
-  readonly bindings: ReadonlyMap<string, readonly TableNode[]>;
-  readonly unused: readonly string[];
-  readonly instance: readonly string[];
-}
-
 class Projector {
   readonly scopes: TemplateScope[] = [];
   readonly absent = new Map<string, Set<string>>();
-  readonly reader: ScopeReader;
-  private readonly models = new Map<string, Interface>();
+  readonly resolver: Resolver;
   private readonly showing = new Set<Slot>();
   private nodes = 0;
 
@@ -81,110 +47,7 @@ class Projector {
     private readonly table: Table,
     private readonly host: SchemaProfile,
   ) {
-    this.reader = new ScopeReader(table, host);
-  }
-
-  model(id: string): Interface {
-    const known = this.models.get(id);
-    if (known !== undefined) return known;
-    const model = inferInterface(this.reader.contributions(id), this.host.definitions);
-    this.models.set(id, model);
-    return model;
-  }
-
-  resolve(id: string, instance: readonly string[], outer?: Resolved): Resolved {
-    const { answers, bindings, connections } = this.reader.scope(id);
-    const model = this.model(id);
-    checkCarriers(this.table, [...answers, ...connections]);
-    const supplied = new Map<string, { value: JsonValue; at: string }>();
-    const slots = new Map<string, Slot>();
-    const unused: string[] = [];
-    const used = (path: string): boolean =>
-      model.content.has(path) || contractAt(model, path) !== undefined;
-    const byElement = new Map<string, TableNode[]>();
-    for (const row of bindings) {
-      const element = prop(row, "element");
-      byElement.set(element, [...(byElement.get(element) ?? []), row]);
-    }
-    // Slots refer back to the scope that owns their content, so it exists before its values.
-    const self: Resolved = {
-      slots,
-      instance,
-      unused,
-      bindings: byElement,
-      values: {},
-      inputs: new Map(),
-    };
-    for (const row of answers) {
-      const path = pathOf(row);
-      if (!used(path)) unused.push(row.id);
-      else if (model.content.has(path)) {
-        if (row.props["value"] !== undefined || row.props["data"] !== undefined)
-          reject(row.id, `${path}: expected document content`, path);
-        slots.set(path, { nodes: children(this.table, row.id), scope: self, shown: false });
-      } else {
-        const value = readAnswer(this.table, row, model);
-        if (value !== undefined) supplied.set(path, { value, at: row.id });
-      }
-    }
-    const links = connections.flatMap((row) => {
-      const link = { row, path: pathOf(row), to: pathOf(row, "to") };
-      if (used(link.path)) return [link];
-      unused.push(row.id);
-      return [];
-    });
-    for (const { row, path, to } of links) {
-      const value = outer === undefined ? undefined : readPath(outer.values, to);
-      if (value !== undefined) supplied.set(path, { value, at: row.id });
-      for (const [slot, shared] of outer?.slots ?? [])
-        if (within(slot, to)) slots.set(path + slot.slice(to.length), shared);
-    }
-    self.values = effectiveValues(model, supplied);
-    self.inputs = new Map(
-      [...model.paths.keys()].map((path) => {
-        const link = links.find((candidate) => within(path, candidate.path));
-        const to = link === undefined ? undefined : link.to + path.slice(link.path.length);
-        const given = [...supplied.keys()].some((key) => within(path, key) || within(key, path));
-        const shared = to === undefined ? undefined : outer?.inputs.get(to)?.state;
-        return [path, this.input(model, path, self, given, shared, to)];
-      }),
-    );
-    return self;
-  }
-
-  private input(
-    model: Interface,
-    path: string,
-    { values, slots }: Pick<Resolved, "values" | "slots">,
-    given: boolean,
-    shared: TemplateInput["state"] | undefined,
-    connectedTo: string | undefined,
-  ): TemplateInput {
-    const uses = model.paths.get(path) ?? [];
-    const contract = contractAt(model, path);
-    const value = readPath(values, path);
-    const missing = (model.required.get(path) ?? []).filter(
-      (member) =>
-        readPath(values, member) === undefined &&
-        readPath(values, member.slice(0, member.lastIndexOf("."))) !== undefined,
-    );
-    const present = model.content.has(path) ? slots.has(path) : value !== undefined;
-    const own =
-      contract?.["const"] !== undefined
-        ? "fixed"
-        : given || slots.has(path)
-          ? "answered"
-          : "default";
-    return {
-      path,
-      contract,
-      sites: [...new Set(uses.map(({ at }) => at))],
-      state: present && missing.length === 0 ? (shared ?? own) : "unanswered",
-      ...(value === undefined ? {} : { value }),
-      ...(connectedTo === undefined ? {} : { connectedTo }),
-      ...(missing.length === 0 ? {} : { missing }),
-      optional: uses.every(({ optional }) => optional),
-    };
+    this.resolver = new Resolver(new ScopeReader(table, host), host);
   }
 
   /** Render a scope and record it, keeping scopes in document order. */
@@ -196,7 +59,7 @@ class Projector {
     const base = { instance, inputs: [...inputs.values()], unused };
     this.scopes.push(base);
     if (use === undefined) return this.render(children(this.table, ROOT_ID), resolved, "");
-    const region = this.reader.regionOf(use);
+    const region = this.resolver.reader.regionOf(use);
     const prefix = instance.map((id) => `${id}/`).join("");
     const content = rekey(
       joinText(this.render(children(this.table, region.id), resolved, prefix)),
@@ -223,7 +86,7 @@ class Projector {
       case TAGS.region:
         return this.render(children(this.table, row.id), scope, prefix);
       case TAGS.use:
-        return this.scope(this.resolve(row.id, [...scope.instance, row.id], scope), row);
+        return this.scope(this.resolver.resolve(row.id, [...scope.instance, row.id], scope), row);
       case TAGS.variable:
         return this.variable(row, scope, prefix);
       default:
@@ -283,19 +146,27 @@ class Projector {
  * result incomplete.
  */
 export function projectTemplate(table: Table, schema: TemplateSchema): TemplateProjection {
+  return evaluateTemplate(table, schema).projection;
+}
+
+export function evaluateTemplate(
+  table: Table,
+  schema: TemplateSchema,
+): { readonly projection: TemplateProjection; readonly resolver: Resolver } {
   const projector = new Projector(table, schema.host);
   const row = table.get(ROOT_ID) ?? reject(ROOT_ID, "table has no root");
-  const scope = projector.resolve(ROOT_ID, []);
+  const scope = projector.resolver.resolve(ROOT_ID, []);
   const root = projector.node(row, scope, "", projector.scope(scope, undefined));
   const { diagnostics } = normalizeDocument(withoutVariables(root), schema.host, projector.absent);
   const first = diagnostics[0];
   if (first !== undefined) reject(first.path, `projected document: ${first.message}`);
-  return {
+  const projection = {
     root,
     complete: projector.scopes.every(({ inputs }) =>
       inputs.every(({ state, optional }) => state !== "unanswered" || optional),
     ),
     scopes: projector.scopes,
-    detached: projector.reader.detachedBindings().map(({ id }) => id),
+    detached: projector.resolver.reader.detachedBindings().map(({ id }) => id),
   };
+  return { projection, resolver: projector.resolver };
 }

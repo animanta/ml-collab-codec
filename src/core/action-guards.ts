@@ -11,6 +11,8 @@ export interface ActionRead {
   readonly objectPath?: readonly string[];
   /** The set of occurrences of this definition in the specified scope. */
   readonly occurrenceScope?: string;
+  /** Every template element whose path equals, contains or belongs to this dotted path. */
+  readonly templatePath?: string;
 }
 
 export interface ActionGuard extends ActionRead {
@@ -33,6 +35,16 @@ export function* compositionOccurrences(
       row.props["definition"] === definition &&
       row.props["scope"] === scope
     )
+      yield row;
+}
+
+/** Rows addressing a related path, wherever they are. The path itself may be unused. */
+export function* templatePathRows(table: Table, path: string): IterableIterator<TableNode> {
+  const related = (value: JsonValue | undefined): boolean =>
+    typeof value === "string" &&
+    (`${value}.`.startsWith(`${path}.`) || `${path}.`.startsWith(`${value}.`));
+  for (const row of table.values())
+    if (row.tag.startsWith("template") && (related(row.props["path"]) || related(row.props["to"])))
       yield row;
 }
 
@@ -68,6 +80,12 @@ function read(table: Table, target: ActionRead): string {
         .map(({ id }) => id)
         .sort(),
     ]);
+  if (target.templatePath !== undefined)
+    return canonicalJson(
+      [...templatePathRows(table, target.templatePath)]
+        .map(({ id, props }) => canonicalJson([id, props["path"] ?? null, props["to"] ?? null]))
+        .sort(),
+    );
   const { property, objectPath } = target;
   if (property !== undefined && objectPath !== undefined)
     return canonicalJson([row.tag, objectRead(row.props, property, objectPath)]);
@@ -107,10 +125,18 @@ export function decodeActionGuards(value: unknown): ActionGuard[] {
     if (typeof item !== "object" || item === null || Array.isArray(item))
       throw new DecodeError(at, "expected action read");
     const raw = item as Record<string, unknown>;
-    const { node, property, objectPath, occurrenceScope, expected } = raw;
+    const { node, property, objectPath, occurrenceScope, templatePath, expected } = raw;
     if (
       Object.keys(raw).some(
-        (key) => !["node", "property", "objectPath", "occurrenceScope", "expected"].includes(key),
+        (key) =>
+          ![
+            "node",
+            "property",
+            "objectPath",
+            "occurrenceScope",
+            "templatePath",
+            "expected",
+          ].includes(key),
       ) ||
       typeof node !== "string" ||
       node.length === 0 ||
@@ -120,6 +146,11 @@ export function decodeActionGuards(value: unknown): ActionGuard[] {
         (typeof occurrenceScope !== "string" ||
           occurrenceScope.length === 0 ||
           property !== undefined)) ||
+      (templatePath !== undefined &&
+        (typeof templatePath !== "string" ||
+          templatePath.length === 0 ||
+          property !== undefined ||
+          occurrenceScope !== undefined)) ||
       typeof expected !== "string"
     )
       throw new DecodeError(at, "invalid action read");
@@ -127,6 +158,7 @@ export function decodeActionGuards(value: unknown): ActionGuard[] {
       node.length +
       (property?.length ?? 0) +
       (occurrenceScope?.length ?? 0) +
+      (templatePath?.length ?? 0) +
       expected.length +
       (objectPath?.reduce((sum, key) => sum + key.length, 0) ?? 0);
     if (size > MAX_BYTES) throw new DecodeError(at, "action read budget exceeded");
@@ -135,6 +167,7 @@ export function decodeActionGuards(value: unknown): ActionGuard[] {
       ...(property === undefined ? {} : { property }),
       ...(objectPath === undefined ? {} : { objectPath: [...objectPath] }),
       ...(occurrenceScope === undefined ? {} : { occurrenceScope }),
+      ...(templatePath === undefined ? {} : { templatePath }),
       expected,
     };
   });

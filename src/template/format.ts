@@ -19,6 +19,12 @@ export const TAGS = {
   connection: "templateConnection",
 } as const;
 
+const tags = new Set<string>(Object.values(TAGS));
+
+export function isTemplateTag(tag: string | undefined): boolean {
+  return tag !== undefined && tags.has(tag);
+}
+
 const text = { type: "string" } as const;
 const facts = {
   path: text,
@@ -43,10 +49,11 @@ function element(
 
 const components: Record<string, ComponentDefinition> = {
   [TAGS.variable]: element(facts, ["path"]),
-  [TAGS.binding]: {
-    ...element({ element: text, property: text, ...facts }, ["element", "property", "path"]),
-    suppliesProperty: { node: "element", property: "property" },
-  },
+  [TAGS.binding]: element({ element: text, property: text, ...facts }, [
+    "element",
+    "property",
+    "path",
+  ]),
   // One carrier: `value` for a scalar, `data` for an array or object, otherwise the content.
   [TAGS.answer]: element(
     {
@@ -96,9 +103,17 @@ export function defineTemplateSchema(definition: DocumentSchemaDefinition): Temp
     ];
     return [tag, { ...component, content: { mode, allowedTags: tags } }] as const;
   });
+  const binding = {
+    ...components[TAGS.binding],
+    suppliesProperty: {
+      node: "element",
+      property: "property",
+      tags: Object.keys(definition.components),
+    },
+  } as ComponentDefinition;
   const stored = defineDocumentSchema({
     ...definition,
-    components: { ...Object.fromEntries(extended), ...components },
+    components: { ...Object.fromEntries(extended), ...components, [TAGS.binding]: binding },
   });
   return { host, stored };
 }

@@ -70,7 +70,7 @@ function declaresProperty(schema: JsonObject, path: readonly string[]): boolean 
   });
 }
 
-function renameContract(
+export function renameContract(
   schema: JsonObject,
   keys: readonly string[],
   oldName: string,

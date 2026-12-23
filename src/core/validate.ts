@@ -35,7 +35,7 @@ function hasRoles(schema: PropertySchema | undefined, seen = new Set<PropertySch
   );
 }
 
-function componentHasRoles(profile: SchemaProfile, tag: string | undefined): boolean {
+export function componentHasRoles(profile: SchemaProfile, tag: string | undefined): boolean {
   return tag !== undefined && hasRoles(getComponentSchema(profile, tag)?.props);
 }
 

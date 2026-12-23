@@ -11,7 +11,7 @@ import { answerText, assign, sameValue, scalarText } from "./answers.ts";
 import { TAGS, reject, within } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
 import { projectTemplate } from "./project.ts";
-import type { TemplateInput } from "./project.ts";
+import type { TemplateInput } from "./resolve.ts";
 import { pathOf, prop } from "./scope.ts";
 
 export interface VariableUse {

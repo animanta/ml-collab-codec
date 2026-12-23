@@ -62,7 +62,7 @@ const components: Record<string, ComponentDefinition> = {
     ["path"],
     { mode: "mixed" },
   ),
-  [TAGS.region]: element({ name: text }, [], { mode: "mixed" }),
+  [TAGS.region]: element({ name: text, isolated: { type: "boolean" } }, [], { mode: "mixed" }),
   [TAGS.use]: element({ region: text }, ["region"], {
     mode: "element",
     allowedTags: [TAGS.answer, TAGS.connection],

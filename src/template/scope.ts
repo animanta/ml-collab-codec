@@ -20,7 +20,7 @@ export interface Contribution {
 }
 
 interface ScopeRows {
-  /** `$root` or the ID of a linked use. */
+  /** `$root` or the ID of a linked use or isolated region. */
   readonly id: string;
   readonly variables: readonly TableNode[];
   readonly bindings: readonly TableNode[];
@@ -42,6 +42,36 @@ export function pathOf(row: TableNode, name = "path"): string {
     reject(row.id, contractProblem(error), path);
   }
   return path;
+}
+
+export function isIsolated(row: TableNode | undefined): boolean {
+  return row?.tag === TAGS.region && row.props["isolated"] === true;
+}
+
+/** Isolated regions around a row, innermost first. */
+function isolation(table: Table, row: TableNode): string[] {
+  const out: string[] = [];
+  for (let id = row.parentId; id !== null; id = table.get(id)?.parentId ?? null)
+    if (isIsolated(table.get(id))) out.push(id);
+  return out;
+}
+
+/** The nearest owner of answers at or above `id`: a linked use, an isolated region or the root. */
+export function ownerOf(read: (id: string) => TableNode | undefined, id: string): string {
+  for (let row = read(id); row !== undefined; row = read(row.parentId ?? ROOT_ID)) {
+    if (row.tag === TAGS.use || isIsolated(row)) return row.id;
+    if (row.parentId === null) break;
+  }
+  return ROOT_ID;
+}
+
+/** A reference that enters or leaves an isolated region. */
+export interface Crossing {
+  /** The referring element, then its target. */
+  readonly at: readonly string[];
+  /** Isolated regions around the referring element. */
+  readonly from: readonly string[];
+  readonly message: string;
 }
 
 /** Resolve a declared property to its own schema, following a local `$ref`. */
@@ -78,11 +108,13 @@ function hostContract(host: SchemaProfile, tag: string, property: string): JsonO
     : {};
 }
 
-/** Reads template elements of one immutable table. Regions stay transparent to their scope. */
+/** Reads template elements of one immutable table. Only isolated regions have their own scope. */
 export class ScopeReader {
   private readonly scopes = new Map<string, ScopeRows>();
   private readonly contributed = new Map<string, readonly Contribution[]>();
   private readonly bound: readonly TableNode[];
+  /** Bindings and linked uses whose target lies across the border of an isolated region. */
+  readonly crossings: readonly Crossing[];
 
   constructor(
     readonly table: Table,
@@ -91,13 +123,42 @@ export class ScopeReader {
     const rows = [...table.values()];
     this.bound = rows.filter(({ tag }) => tag === TAGS.binding);
     for (const row of rows) {
-      const parent = row.parentId === null ? undefined : table.get(row.parentId)?.tag;
-      if (row.tag === TAGS.answer && row.parentId !== ROOT_ID && parent !== TAGS.use)
-        reject(row.id, "an answer belongs to the document root or a linked use");
+      const holder = row.parentId === null ? undefined : table.get(row.parentId);
+      const parent = holder?.tag;
+      if (
+        row.tag === TAGS.answer &&
+        row.parentId !== ROOT_ID &&
+        parent !== TAGS.use &&
+        !isIsolated(holder)
+      )
+        reject(
+          row.id,
+          "an answer belongs to the document root, a linked use or an isolated region",
+          pathOf(row),
+        );
       if (row.tag === TAGS.binding && row.parentId !== ROOT_ID && parent !== TAGS.region)
         reject(row.id, "a binding belongs to the document root or a region");
       if (row.tag === TAGS.use) this.regionOf(row);
     }
+    this.crossings = rows.flatMap((row) => {
+      const target =
+        row.tag === TAGS.use
+          ? this.regionOf(row)
+          : row.tag === TAGS.binding
+            ? this.element(prop(row, "element"))
+            : undefined;
+      if (target === undefined) return [];
+      const from = isolation(table, row);
+      return from[0] === isolation(table, target)[0]
+        ? []
+        : [
+            {
+              at: [row.id, target.id],
+              from,
+              message: `this ${row.tag === TAGS.use ? "linked use" : "binding"} crosses an isolated region`,
+            },
+          ];
+    });
   }
 
   regionOf(use: TableNode): TableNode {
@@ -116,10 +177,10 @@ export class ScopeReader {
     const visit = (row: TableNode): void => {
       if (row.tag === TAGS.variable) variables.push(row);
       else if (row.tag === TAGS.use) uses.push(row);
-      else {
+      else if (!isIsolated(row)) {
         const address = publicId(row);
         if (address !== undefined) elements.add(address);
-        for (const child of children(this.table, row.id)) visit(child);
+        children(this.table, row.id).forEach(visit);
       }
     };
     const owner = this.table.get(id);
@@ -127,8 +188,11 @@ export class ScopeReader {
     const own = children(this.table, id);
     const answers = own.filter(({ tag }) => tag === TAGS.answer);
     if (id === ROOT_ID) visit(owner);
+    else if (owner.tag !== TAGS.use) own.forEach(visit);
     else {
-      visit(this.regionOf(owner));
+      // A linked use shows the region's content with its own answers, never the region's.
+      const shared = children(this.table, this.regionOf(owner).id);
+      shared.filter(({ tag }) => tag !== TAGS.answer).forEach(visit);
       answers.forEach(visit);
     }
     const rows = {

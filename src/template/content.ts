@@ -20,21 +20,21 @@ export function rekey(
   items: readonly ContentItem[],
   host: SchemaProfile,
   prefix: string,
+  /** Called for every node that is replaced by a renamed copy. */
+  replaced: (node: ComponentNode, copy: ComponentNode) => void,
 ): ContentItem[] {
   const keys = new Set<string>();
   const each = (
     list: readonly ContentItem[],
     map: (role: "definition" | "reference", key: string) => string,
   ): ContentItem[] =>
-    list.map((item) =>
-      typeof item === "string"
-        ? item
-        : {
-            ...item,
-            props: mapReferenceRoles(item, host, map),
-            content: each(item.content ?? [], map),
-          },
-    );
+    list.map((item) => {
+      if (typeof item === "string") return item;
+      const props = mapReferenceRoles(item, host, map);
+      const copy = { ...item, props, content: each(item.content ?? [], map) };
+      replaced(item, copy);
+      return copy;
+    });
   each(items, (role, key) => {
     if (role === "definition") keys.add(key);
     return key;

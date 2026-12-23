@@ -7,72 +7,33 @@ import type { Table, TableNode } from "../core/table.ts";
 import type { ComponentNode, ContentItem, JsonObject, JsonValue } from "../core/types.ts";
 import { checkCarriers, effectiveValues, readAnswer, scalarText } from "./answers.ts";
 import { joinText, rekey, withoutVariables } from "./content.ts";
-import { TAGS, reject, within } from "./format.ts";
+import { TAGS, TemplateError, reject, within } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
 import { contractAt, inferInterface } from "./interface.ts";
 import type { Interface } from "./interface.ts";
-import { ScopeReader, pathOf, prop } from "./scope.ts";
+import { keyCrossings } from "./isolation.ts";
+import type {
+  BoundNode,
+  Resolved,
+  Slot,
+  TemplateInput,
+  TemplateProjection,
+  TemplateScope,
+} from "./projection.ts";
+import { ScopeReader, isIsolated, pathOf, prop } from "./scope.ts";
+import type { Crossing } from "./scope.ts";
 
 /** Bounds nested linked uses, whose expansion can grow faster than the document. */
 const MAX_INSTANCES = 10_000;
 
-export interface TemplateInput {
-  readonly path: string;
-  /** The merged contract, or undefined for document content. */
-  readonly contract: JsonObject | undefined;
-  /** Variables and bindings that use the path. Sites inside a linked use carry its ID. */
-  readonly sites: readonly string[];
-  readonly state: "answered" | "default" | "fixed" | "unanswered";
-  /** The current JSON value. Document content appears only in the projection. */
-  readonly value?: JsonValue;
-  /** Path in the enclosing scope that supplies this input. */
-  readonly connectedTo?: string;
-  /** Required members still absent from a partly supplied object. */
-  readonly missing?: readonly string[];
-  /** Every use is a property that the host lets a document omit. */
-  readonly optional: boolean;
-}
-
-export interface TemplateScope {
-  /** Linked uses from the outermost inward. Empty for the document itself. */
-  readonly instance: readonly string[];
-  readonly region?: string;
-  readonly inputs: readonly TemplateInput[];
-  /** Answers and connections whose path has no use left. They stay until removed. */
-  readonly unused: readonly string[];
-  /** Projected content of a linked use. */
-  readonly content?: readonly ContentItem[];
-}
-
-export interface TemplateProjection {
-  /** Host content. An unanswered variable stays in place as a `templateVariable` node. */
-  readonly root: ComponentNode;
-  readonly complete: boolean;
-  /** The document's own scope first, then linked uses in document order. */
-  readonly scopes: readonly TemplateScope[];
-  /** Bindings whose element was deleted. */
-  readonly detached: readonly string[];
-}
-
-interface Slot {
-  readonly nodes: readonly TableNode[];
-  readonly scope: Resolved;
-  shown: boolean;
-}
-
-interface Resolved {
-  inputs: ReadonlyMap<string, TemplateInput>;
-  values: JsonObject;
-  readonly slots: ReadonlyMap<string, Slot>;
-  readonly bindings: ReadonlyMap<string, readonly TableNode[]>;
-  readonly unused: readonly string[];
-  readonly instance: readonly string[];
-}
-
-class Projector {
+export class Projector {
   readonly scopes: TemplateScope[] = [];
   readonly absent = new Map<string, Set<string>>();
   readonly reader: ScopeReader;
+  readonly resolved = new Map<string, Resolved>();
+  readonly bound: BoundNode[] = [];
+  /** Isolated regions that directly contain a projected node, innermost first. */
+  private readonly isolated = new Map<ComponentNode, string[]>();
   private readonly models = new Map<string, Interface>();
   private readonly showing = new Set<Slot>();
   private nodes = 0;
@@ -80,9 +41,26 @@ class Projector {
   constructor(
     private readonly table: Table,
     private readonly host: SchemaProfile,
+    /** A region whose references are examined as if it were already isolated. */
+    private readonly candidate?: string,
   ) {
     this.reader = new ScopeReader(table, host);
   }
+
+  document(): ComponentNode {
+    const row = this.table.get(ROOT_ID) ?? reject(ROOT_ID, "table has no root");
+    const scope = this.resolve(ROOT_ID, []);
+    return this.node(row, scope, "", this.scope(scope, undefined));
+  }
+
+  keyCrossings(root: ComponentNode): readonly Crossing[] {
+    return this.isolated.size === 0 ? [] : keyCrossings(root, this.host, this.isolated);
+  }
+
+  private readonly replaced = (node: ComponentNode, copy: ComponentNode): void => {
+    const regions = this.isolated.get(node);
+    if (regions !== undefined) this.isolated.set(copy, regions);
+  };
 
   model(id: string): Interface {
     const known = this.models.get(id);
@@ -114,7 +92,12 @@ class Projector {
       bindings: byElement,
       values: {},
       inputs: new Map(),
+      supplied,
+      outer,
     };
+    // Repetitions show the same rows, so the one nearest to the document stands for all.
+    if ((this.resolved.get(id)?.instance.length ?? Infinity) > instance.length)
+      this.resolved.set(id, self);
     for (const row of answers) {
       const path = pathOf(row);
       if (!used(path)) unused.push(row.id);
@@ -188,21 +171,22 @@ class Projector {
   }
 
   /** Render a scope and record it, keeping scopes in document order. */
-  scope(resolved: Resolved, use: TableNode | undefined): ContentItem[] {
+  private scope(resolved: Resolved, owner: TableNode | undefined): ContentItem[] {
     if (this.scopes.length >= MAX_INSTANCES)
-      reject(use?.id ?? ROOT_ID, "linked uses expand beyond the supported limit");
+      reject(owner?.id ?? ROOT_ID, "linked uses expand beyond the supported limit");
     const { instance, inputs, unused } = resolved;
     const index = this.scopes.length;
     const base = { instance, inputs: [...inputs.values()], unused };
     this.scopes.push(base);
-    if (use === undefined) return this.render(children(this.table, ROOT_ID), resolved, "");
-    const region = this.reader.regionOf(use);
-    const prefix = instance.map((id) => `${id}/`).join("");
-    const content = rekey(
-      joinText(this.render(children(this.table, region.id), resolved, prefix)),
-      this.host,
-      `${use.id}/`,
-    );
+    if (owner === undefined) return this.render(children(this.table, ROOT_ID), resolved, "");
+    const repeated = owner.tag === TAGS.use;
+    const region = repeated ? this.reader.regionOf(owner) : owner;
+    // An isolated region is shown in place, so only linked uses rename what they repeat.
+    const prefix = instance
+      .map((id) => (this.table.get(id)?.tag === TAGS.use ? `${id}/` : ""))
+      .join("");
+    const shown = joinText(this.render(children(this.table, region.id), resolved, prefix));
+    const content = repeated ? rekey(shown, this.host, `${owner.id}/`, this.replaced) : shown;
     this.scopes[index] = { ...base, region: region.id, content };
     return content;
   }
@@ -221,7 +205,7 @@ class Projector {
       case TAGS.binding:
         return [];
       case TAGS.region:
-        return this.render(children(this.table, row.id), scope, prefix);
+        return this.region(row, scope, prefix);
       case TAGS.use:
         return this.scope(this.resolve(row.id, [...scope.instance, row.id], scope), row);
       case TAGS.variable:
@@ -229,6 +213,17 @@ class Projector {
       default:
         return [this.node(row, scope, prefix)];
     }
+  }
+
+  private region(row: TableNode, scope: Resolved, prefix: string): ContentItem[] {
+    const items = isIsolated(row)
+      ? this.scope(this.resolve(row.id, [...scope.instance, row.id]), row)
+      : this.render(children(this.table, row.id), scope, prefix);
+    if (isIsolated(row) || row.id === this.candidate)
+      for (const item of items)
+        if (typeof item !== "string")
+          this.isolated.set(item, [...(this.isolated.get(item) ?? []), row.id]);
+    return items;
   }
 
   private variable(row: TableNode, scope: Resolved, prefix: string): ContentItem[] {
@@ -248,15 +243,22 @@ class Projector {
     if (mark === "") slot.shown = true;
     const items = this.render(slot.nodes, slot.scope, mark);
     this.showing.delete(slot);
-    return mark === "" ? items : rekey(items, this.host, `${row.id}/`);
+    return mark === "" ? items : rekey(items, this.host, `${row.id}/`, this.replaced);
   }
 
-  node(row: TableNode, scope: Resolved, prefix: string, content?: ContentItem[]): ComponentNode {
+  private node(
+    row: TableNode,
+    scope: Resolved,
+    prefix: string,
+    content?: ContentItem[],
+  ): ComponentNode {
     const address = publicId(row);
     const persisted = row.id === ROOT_ID ? address !== undefined : row.persisted;
     const id = persisted && address !== undefined ? prefix + address : undefined;
     const props: Record<string, JsonValue> = { ...row.props };
-    for (const binding of address === undefined ? [] : (scope.bindings.get(address) ?? [])) {
+    const bindings = address === undefined ? [] : (scope.bindings.get(address) ?? []);
+    if (bindings.length > 0) this.bound.push({ row, scope, props });
+    for (const binding of bindings) {
       const input = scope.inputs.get(pathOf(binding));
       const name = prop(binding, "property");
       if (input?.value !== undefined && input.state !== "unanswered") props[name] = input.value;
@@ -277,6 +279,13 @@ class Projector {
   }
 }
 
+function refuseCrossings(crossings: readonly Crossing[]): void {
+  if (crossings.length > 0)
+    throw new TemplateError(
+      crossings.flatMap(({ at, message }) => at.map((id) => ({ at: id, message }))),
+    );
+}
+
 /**
  * Infer every scope's inputs and project the document from one snapshot. Nothing is written.
  * Supplied content always has to satisfy the host schema. A missing answer only makes the
@@ -284,9 +293,9 @@ class Projector {
  */
 export function projectTemplate(table: Table, schema: TemplateSchema): TemplateProjection {
   const projector = new Projector(table, schema.host);
-  const row = table.get(ROOT_ID) ?? reject(ROOT_ID, "table has no root");
-  const scope = projector.resolve(ROOT_ID, []);
-  const root = projector.node(row, scope, "", projector.scope(scope, undefined));
+  refuseCrossings(projector.reader.crossings);
+  const root = projector.document();
+  refuseCrossings(projector.keyCrossings(root));
   const { diagnostics } = normalizeDocument(withoutVariables(root), schema.host, projector.absent);
   const first = diagnostics[0];
   if (first !== undefined) reject(first.path, `projected document: ${first.message}`);

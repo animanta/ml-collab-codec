@@ -14,7 +14,14 @@ const COUNT_KEYWORDS = [
   "minProperties",
   "maxProperties",
 ];
-const BOOLEAN_KEYWORDS = ["deprecated", "readOnly", "writeOnly", "uniqueItems", "x-additive"];
+const BOOLEAN_KEYWORDS = [
+  "deprecated",
+  "readOnly",
+  "writeOnly",
+  "uniqueItems",
+  "x-additive",
+  "x-decimal",
+];
 const TEXT_KEYWORDS = ["$comment", "title", "description"];
 
 export function isRecord(value: unknown): value is Raw {

@@ -7,9 +7,9 @@ import type { JsonObject, JsonValue } from "../core/types.ts";
 import { isJsonArray, isJsonObject } from "../core/types.ts";
 import { TAGS, reject } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
-import type { BoundNode } from "./project.ts";
-import type { Resolved } from "./resolve.ts";
-import { ownerOf, prop } from "./scope.ts";
+import type { BoundNode, Resolved } from "./resolved.ts";
+import { prop } from "./scope.ts";
+import { scopeOwner } from "./isolation.ts";
 
 type Step = string | number;
 type Rename = (role: "definition" | "reference", key: string) => string;
@@ -20,7 +20,8 @@ export class Transplant {
   private readonly keys = new Map<string, string>();
   /** Keys inside answers, by answer row. An empty path addresses the text of the answer. */
   private readonly answers = new Map<string, Map<readonly Step[], string>>();
-  private readonly contracts = new Map<string, JsonObject>();
+  /** Contracts and conditions that mention a renamed key, by element. */
+  private readonly overrides = new Map<string, JsonObject>();
 
   constructor(
     private readonly table: Table,
@@ -72,7 +73,7 @@ export class Transplant {
     if (row.tag === TEXT_TAG) return [textOf(row)];
     const props: Record<string, JsonValue> = {
       ...this.mapKeys(row, row.props, this.rename),
-      ...this.contracts.get(row.id),
+      ...this.overrides.get(row.id),
     };
     if (row.tag === TAGS.binding) {
       // Its element was deleted. An element with the same ID elsewhere is a different one.
@@ -119,27 +120,61 @@ export class Transplant {
     }
   }
 
-  /** Defaults, constants and choices of the same input can name a key as well. */
+  /** Defaults, fixed values, choices and conditions of the same input can name a key as well. */
   private renameContracts(
     element: TableNode,
     path: string,
     rename: (value: JsonValue) => JsonValue,
   ): void {
     const read = (id: string): TableNode | undefined => this.table.get(id);
-    const owner = ownerOf(read, element.id);
+    const owner = scopeOwner(read, element.id);
+    const inContract = (contract: JsonObject): JsonObject => ({
+      ...contract,
+      ...Object.fromEntries(
+        ["default", "const"].flatMap((name) =>
+          contract[name] === undefined ? [] : [[name, rename(contract[name])]],
+        ),
+      ),
+      ...(isJsonArray(contract["enum"]) ? { enum: contract["enum"].map(rename) } : {}),
+    });
     for (const id of this.ids.keys()) {
       const row = read(id);
-      const contract = row?.props["contract"];
-      if (row === undefined || !isJsonObject(contract) || row.props["path"] !== path) continue;
+      if (row === undefined) continue;
+      const { contract, when } = { ...row.props, ...this.overrides.get(id) };
       const site = row.tag === TAGS.binding ? prop(row, "element") : id;
-      if (ownerOf(read, site) !== owner) continue;
-      const next: Record<string, JsonValue> = { ...contract };
-      for (const name of ["default", "const"])
-        if (contract[name] !== undefined) next[name] = rename(contract[name]);
-      if (isJsonArray(contract["enum"])) next["enum"] = contract["enum"].map(rename);
-      this.contracts.set(id, { contract: next });
+      if (scopeOwner(read, site) !== owner) continue;
+      if (row.props["path"] === path && isJsonObject(contract))
+        this.overrides.set(id, { contract: inContract(contract) });
+      if (row.tag === TAGS.region && when !== undefined)
+        this.overrides.set(id, { when: renameCondition(when, path, rename, inContract) });
     }
   }
+}
+
+/** Rename keys that a condition compares with the input at `path`. */
+function renameCondition(
+  raw: JsonValue,
+  path: string,
+  rename: (value: JsonValue) => JsonValue,
+  inContract: (contract: JsonObject) => JsonObject,
+): JsonValue {
+  const visit = (item: JsonValue): JsonValue => {
+    if (isJsonArray(item)) {
+      const compared = item.some((operand) => isJsonObject(operand) && operand["read"] === path);
+      return item.map((operand) =>
+        compared && isJsonObject(operand) && operand["value"] !== undefined
+          ? { value: rename(operand["value"]) }
+          : visit(operand),
+      );
+    }
+    if (!isJsonObject(item)) return item;
+    if (item["read"] !== undefined)
+      return item["read"] === path && isJsonObject(item["contract"])
+        ? { ...item, contract: inContract(item["contract"]) }
+        : item;
+    return Object.fromEntries(Object.entries(item).map(([name, member]) => [name, visit(member)]));
+  };
+  return visit(raw);
 }
 
 function changedText(

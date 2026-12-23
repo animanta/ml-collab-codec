@@ -6,7 +6,7 @@ import { TAGS, isTemplateTag } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
 import type { OwnerReads } from "./owners.ts";
 import { projectTemplate } from "./project.ts";
-import { isIsolated } from "./scope.ts";
+import { isIsolated } from "./isolation.ts";
 import type { TemplateScope } from "./project.ts";
 
 export interface TemplateImpact {
@@ -29,8 +29,13 @@ export function previewTemplateImpact(
     );
   const old = uses(before);
   const next = uses(after);
-  const view = ({ content, inputs }: TemplateScope): string =>
-    JSON.stringify([content, inputs.map(({ path, state, contract }) => [path, state, contract])]);
+  const view = ({ content, inputs, conditions, dormant }: TemplateScope): string =>
+    JSON.stringify([
+      content,
+      inputs.map(({ path, state, contract, dormant }) => [path, state, contract, dormant]),
+      conditions,
+      dormant,
+    ]);
   return [
     ...[...next].map(([key, scope]): TemplateImpact => {
       const previous = old.get(key);

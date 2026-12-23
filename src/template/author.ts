@@ -8,25 +8,23 @@ import type { Table, TableNode } from "../core/table.ts";
 import type { JsonObject, JsonValue } from "../core/types.ts";
 import { isJsonObject } from "../core/types.ts";
 import { answerText, assign, sameValue, scalarText } from "./answers.ts";
+import type { TemplateExpression } from "./expression.ts";
 import { TAGS, reject, within } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
 import type { OwnerReads } from "./owners.ts";
 import { projectTemplate } from "./project.ts";
-import type { TemplateInput } from "./resolve.ts";
+import type { TemplateInput } from "./resolved.ts";
+import type { IsolationChoice } from "./isolate.ts";
 import { isolateRegion } from "./isolate.ts";
 import { copyRegion } from "./copy.ts";
-import { isIsolated, ownerOf, pathOf, prop } from "./scope.ts";
+import { pathOf, prop } from "./scope.ts";
+import { isIsolated, scopeOwner } from "./isolation.ts";
 
 export interface VariableUse {
   readonly path: string;
   readonly type?: "string" | "integer" | "number" | "boolean" | "array" | "object";
   /** Further JSON Schema facts, such as bounds, an explicit default or a fixed constant. */
   readonly contract?: JsonObject;
-}
-
-export interface IsolationChoice {
-  /** Shared paths whose current answers the region may copy and own from now on. */
-  readonly localize?: readonly string[];
 }
 
 export interface TextRange {
@@ -160,6 +158,14 @@ export class TemplateAuthor {
     return id;
   }
 
+  /** Show a region only while a condition is met. `undefined` shows it always. */
+  setCondition(region: string, condition: TemplateExpression | undefined): this {
+    if (this.row(region).tag !== TAGS.region) reject(region, "only a region can have a condition");
+    this.builder.set(region, "when", condition as JsonValue | undefined);
+    this.check();
+    return this;
+  }
+
   /** Repeat a region of this document. The new use starts without answers. */
   insertUse(parent: string, index: number, region: string): string {
     const id = this.newId();
@@ -212,7 +218,7 @@ export class TemplateAuthor {
     const row = this.row(region);
     if (row.tag !== TAGS.region) reject(region, "this element is not a region");
     const read = (id: string): TableNode => this.row(id);
-    if (!isIsolated(row) && ownerOf(read, region) !== ownerOf(read, parent))
+    if (!isIsolated(row) && scopeOwner(read, region) !== scopeOwner(read, parent))
       reject([region, parent], "isolate the region before moving it to another scope");
     this.builder.moveNode(region, parent, index);
     this.check();
@@ -269,7 +275,7 @@ export class TemplateAuthor {
   private inputAt(site: string, path: string): { input: TemplateInput; scope: string } {
     const row = this.row(site);
     const target = row.tag === TAGS.binding ? prop(row, "element") : site;
-    const owner = ownerOf((id) => this.row(id), this.builder.read(target) ? target : ROOT_ID);
+    const owner = scopeOwner((id) => this.row(id), this.builder.read(target) ? target : ROOT_ID);
     const scope = owner === ROOT_ID ? undefined : owner;
     const { scopes } = projectTemplate(this.builder.current(), this.schema, this.owners);
     const found = scopes.find(({ instance }) => instance.at(-1) === scope);

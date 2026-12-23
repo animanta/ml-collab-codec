@@ -79,7 +79,16 @@ const components: Record<string, ComponentDefinition> = {
     ["path"],
     { mode: "mixed" },
   ),
-  [TAGS.region]: element({ name: text, isolated: { type: "boolean" } }, [], { mode: "mixed" }),
+  // `when` holds a condition. See `TemplateExpression`.
+  [TAGS.region]: element(
+    {
+      name: text,
+      isolated: { type: "boolean" },
+      when: { type: "object", additionalProperties: true },
+    },
+    [],
+    { mode: "mixed" },
+  ),
   [TAGS.use]: element({ region: text }, ["region"], {
     mode: "element",
     allowedTags: [TAGS.answer, TAGS.connection, TAGS.owner],

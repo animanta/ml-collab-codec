@@ -8,6 +8,7 @@ import type { ContentMode } from "./schema.ts";
  *
  * - `x-additive: true` — a number/integer field that accepts `delta` edits.
  * - `x-reference: "definition" | "reference"` — domain reference roles.
+ * - `x-decimal: true` — a string field holds an exact decimal such as `12.50`.
  * - `x-encoding: "comma"` — a primitive array may use `a,b,c` attribute shorthand.
  */
 export interface JsonSchema {
@@ -45,6 +46,7 @@ export interface JsonSchema {
   readonly "x-additive"?: boolean;
   readonly "x-reference"?: "definition" | "reference";
   readonly "x-encoding"?: "comma";
+  readonly "x-decimal"?: boolean;
 }
 
 export interface ComponentDefinition {
@@ -121,6 +123,7 @@ export const SUPPORTED_KEYWORDS: ReadonlySet<string> = new Set([
   "x-additive",
   "x-reference",
   "x-encoding",
+  "x-decimal",
 ]);
 
 /** Resource bounds on schemas themselves (a schema is data; these bound registration cost). */

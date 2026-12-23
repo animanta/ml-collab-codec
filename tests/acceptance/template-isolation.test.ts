@@ -14,7 +14,17 @@ import type { Table } from "../../src/index.ts";
 import { createTemplateAdmission } from "../../src/template/admission.ts";
 import { ensureFreshBuild, root } from "../support/built.ts";
 import { directory, share } from "../support/owners.ts";
-import { contract, draft, ids, inputs, open, room, shown, sites } from "../support/templates.ts";
+import {
+  contract,
+  draft,
+  ids,
+  inputs,
+  open,
+  quote,
+  room,
+  shown,
+  sites,
+} from "../support/templates.ts";
 
 /** Two sealed regions and the document use the same path. */
 const same = open(
@@ -145,6 +155,79 @@ test("T02 A shared value cannot enter an isolated region except as a local copy"
     contract,
   );
   expect(sites(() => projectTemplate(nested, contract))).toEqual(["o"]);
+});
+
+/** Conditions read a flag that the document also uses, and compare a key held in an answer. */
+const conditional = open(
+  `<quote id="q" client="Ada"><templateRegion id="r"><script type="application/json">{"when":{"equals":[{"read":"extra","from":"document"},{"value":true}]}}</script><row id="a" key="k" price="1" unit="day" /><row id="b" price="2" unit="day" /><templateRegion id="n"><script type="application/json">{"when":{"all":[{"equals":[{"read":"after"},{"value":"k"}]},{"equals":[{"read":"own","from":"document"},{"value":"yes"}]}]}}</script><row id="e" price="3" unit="day" /></templateRegion></templateRegion><templateRegion id="o"><script type="application/json">{"when":{"equals":[{"read":"extra","type":"boolean"},{"value":true}]}}</script><row id="z" price="4" unit="day" /></templateRegion><templateBinding id="y" element="b" property="after" path="after" /><templateAnswer id="x1" path="extra" value="true" /><templateAnswer id="x2" path="own">yes</templateAnswer><templateAnswer id="x3" path="after">k</templateAnswer></quote>`,
+  quote,
+);
+
+test("T02 Isolation reports conditions that read across the border and keeps the others", () => {
+  const seal = (localize: string[]) =>
+    draft(conditional, quote, (author) => author.isolateRegion("r", { localize }));
+  // `own` and `after` belong to the region alone, so only `extra` is shared.
+  expect(sites(() => seal([]))).toEqual(["o", "r"]);
+  const done = seal(["extra"]);
+  const show = (table: Table) => shown(projectTemplate(table, quote), quote);
+  expect(show(done)).toBe(show(conditional));
+  expect(show(done)).toContain('id="e"');
+  expect(inputs(done, quote)).toEqual({ extra: ["answered", true] });
+  // The type of the flag came from the condition outside.
+  const off = draft(done, quote, (author) => author.setAnswer([], "extra", false));
+  expect(show(off)).not.toContain('id="z"');
+  expect(show(off)).toContain('id="a"');
+  const inner = draft(done, quote, (author) => author.setAnswer(["r"], "extra", false));
+  expect(show(inner)).toContain('id="z"');
+  expect(show(inner)).not.toContain('id="a"');
+
+  // A linked use of the region answers every condition itself, also the nested one.
+  const used = draft(
+    done,
+    quote,
+    (author) => {
+      const use = author.insertUse(ROOT_ID, 1, "r");
+      author.setAnswer([use], "extra", true).setAnswer([use], "own", "no");
+    },
+    "u",
+  );
+  const [use = ""] = ids(used, "templateUse");
+  expect(show(used)).toContain(`id="${use}/a"`);
+  expect(show(used)).not.toContain(`id="${use}/e"`);
+  const renamed = applyChanges(
+    used,
+    planTemplateRename(used, quote, "own", "mine", {}, "r").effects.map(({ change }) => change),
+  );
+  expect(show(renamed)).toBe(show(used));
+  expect(inputs(renamed, quote, [use])).toMatchObject({ mine: ["answered", "no"] });
+});
+
+test("T02 A copied condition works alone and follows its renamed key", () => {
+  const target = open('<quote id="t" client="Bo" />', quote);
+  const copy = draft(target, quote, (author) =>
+    author.copyRegion(conditional, "r", ROOT_ID, 0, { localize: ["extra"] }),
+  );
+  const [region] = projectTemplate(copy, quote).scopes.slice(1);
+  expect(region?.content).toHaveLength(3);
+  expect(region?.conditions.map(({ state }) => state)).toEqual(["met", "met"]);
+  const key = copy.get(ids(copy, "row")[0] ?? "")?.props["key"];
+  expect(key).not.toBe("k");
+  expect(region?.inputs.find(({ path }) => path === "after")?.value).toBe(key);
+  const off = draft(copy, quote, (author) =>
+    author.setAnswer(region?.instance ?? [], "extra", undefined),
+  );
+  expect(projectTemplate(off, quote).complete).toBe(false);
+});
+
+test("T02 A condition that reads the document past a linked use blocks isolation", () => {
+  const table = open(
+    '<contract id="c"><templateRegion id="t"><templateVariable id="s" path="body" type="content" /></templateRegion><templateUse id="u" region="t"><templateAnswer id="b" path="body"><templateRegion id="r"><script type="application/json">{"when":{"equals":[{"read":"on","from":"document"},{"value":"yes"}]}}</script><p id="q">x</p></templateRegion></templateAnswer></templateUse><templateAnswer id="x" path="on">yes</templateAnswer></contract>',
+    contract,
+  );
+  const localize = ["on"];
+  expect(
+    sites(() => draft(table, contract, (author) => author.isolateRegion("r", { localize }))),
+  ).toEqual(["r"]);
 });
 
 test("T02 The built package isolates a region and imports it twice into another document", () => {

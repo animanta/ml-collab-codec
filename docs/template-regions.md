@@ -28,17 +28,21 @@ share nothing.
 its projected IDs and keys stay as stored. A linked use of an isolated region
 starts without answers, as any other linked use does.
 
+The region's own [condition](template-conditions.md) and every condition inside
+it read the region's inputs. `from: "document"` stops at the region, which
+stands in for the document. A condition therefore means the same in every copy.
+
 ## Isolate
 
 `isolateRegion(region)` leaves the visible document unchanged or throws a
 `TemplateError` that lists everything crossing the border:
 
-| Crossing                                                                      | How to resolve it                                                   |
-| ----------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| A path also used outside, or supplied by a linked use, connection or owner    | List it in `localize`, or cancel. The diagnostics carry the `path`. |
-| A linked use whose source is on the other side                                | Include the source in the region, or replace the use with a copy    |
-| A host reference (`x-reference`) whose definition is on the other side        | Change the reference, or choose a different region                  |
-| A [shared value](shared-values.md) attached to a linked use inside the region | Release the link first, with a local answer if needed               |
+| Crossing                                                                                        | How to resolve it                                                   |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| A path also used outside, also by a condition, or supplied by a linked use, connection or owner | List it in `localize`, or cancel. The diagnostics carry the `path`. |
+| A linked use whose source is on the other side                                                  | Include the source in the region, or replace the use with a copy    |
+| A host reference (`x-reference`) whose definition is on the other side                          | Change the reference, or choose a different region                  |
+| A [shared value](shared-values.md) attached to a linked use inside the region                   | Release the link first, with a local answer if needed               |
 
 `isolateRegion(region, { localize: ["terms.days"] })` copies the current answer
 into the region and leaves the original outside. An unanswered input stays
@@ -54,8 +58,9 @@ copy into the author's document. `source` is a table of this or another
 document, so a saved file is enough. The source is never modified.
 
 - Every element gets a fresh ID and every domain key a fresh key. References
-  among them follow, including keys held in answers, defaults and fixed values.
-- Partial answers, contracts, linked uses and their connections are kept.
+  among them follow, including keys held in answers, defaults, fixed values and
+  conditions.
+- Partial answers, contracts, conditions, linked uses and their connections are kept.
 - A region that is not isolated must satisfy the rules above for what it
   depends on. References from outside to the source stay with the source.
 
@@ -92,9 +97,8 @@ hold the evidence.
 
 ## Limits
 
-- Conditions are not part of the native format yet. A condition that reads a
-  path through `ScopeReader.contributions` is covered by the same check. That
-  integration is verified with [#85](https://github.com/animanta/ml-collab-codec/issues/85).
+- A region inside the answer of a linked use cannot be isolated while a condition in it
+  uses `from: "document"`. Connect the input to the linked use instead.
 - Content that contains variables of its own cannot be localized.
 - A person who answers a private input outside while another isolates the region
   leaves that answer outside, reported as `unused`.

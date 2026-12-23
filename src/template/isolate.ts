@@ -7,15 +7,23 @@ import type { JsonObject, JsonValue } from "../core/types.ts";
 import { isJsonObject } from "../core/types.ts";
 import { scalarText } from "./answers.ts";
 import { Transplant } from "./transplant.ts";
+import { mapReads } from "./expression.ts";
 import { TAGS, TemplateError, reject, within } from "./format.ts";
 import type { TemplateDiagnostic, TemplateSchema } from "./format.ts";
 import { contractAt, inferInterface } from "./interface.ts";
 import type { Interface } from "./interface.ts";
 import type { OwnerReads } from "./owners.ts";
 import { Projector } from "./project.ts";
-import type { Resolved } from "./resolve.ts";
-import { ScopeReader, isIsolated, ownerOf, pathOf, prop } from "./scope.ts";
-import type { Contribution, Crossing } from "./scope.ts";
+import type { Resolved } from "./resolved.ts";
+import { ScopeReader, pathOf, prop } from "./scope.ts";
+import { isIsolated, scopeOwner } from "./isolation.ts";
+import type { Contribution } from "./scope.ts";
+import type { Crossing } from "./isolation.ts";
+
+export interface IsolationChoice {
+  /** Shared paths whose current answers the region may copy and own from now on. */
+  readonly localize?: readonly string[];
+}
 
 interface Isolation {
   readonly localize: readonly string[];
@@ -46,8 +54,8 @@ export function isolateRegion(
   if (isIsolated(row)) return;
   const projector = new Projector(before, schema.host, owners, region);
   const keys = projector.keyCrossings(projector.document());
-  const home = ownerOf((id) => before.get(id), region);
-  const scope = projector.resolved.get(home) ?? reject(region, "this region is never shown");
+  const home = scopeOwner((id) => before.get(id), region);
+  const scope = projector.resolved(home) ?? reject(region, "this region is never shown");
 
   collectBindings(builder, before, region);
   builder.set(region, "isolated", true);
@@ -59,13 +67,23 @@ export function isolateRegion(
     inner: reader.contributions(region),
     outer: reader.contributions(home),
     links: [...reader.carriers(home).connections, ...reader.carriers(home).owners],
-    repeats: copying ? [] : repeats(before, region),
+    repeats: (copying ? [] : repeats(before, region)).flatMap((use) =>
+      projector.resolver.reader.contributions(use).map(({ path }) => ({ path, use })),
+    ),
   };
   const unknown = localize.find((path) => !split.inner.some((use) => overlap(use.path, path)));
   if (unknown !== undefined)
     reject(region, `${unknown}: the region does not use this path`, unknown);
   const matters = ({ from }: Crossing): boolean => !copying || from.includes(region);
-  const problems = [
+  // There the document's inputs and the region's own differ, so they cannot become one scope.
+  const distant = builder.read(home)?.tag === TAGS.use ? reader.documentReads(region) : [];
+  const problems: TemplateDiagnostic[] = [
+    ...[...new Map(distant.map((use) => [`${use.at} ${use.path}`, use])).values()].map(
+      ({ at, path }) => ({
+        at,
+        message: `${path}: this condition reads the document past a linked use. Connect the input instead`,
+      }),
+    ),
     ...[...reader.crossings, ...keys]
       .filter(matters)
       .flatMap(({ at, message }) => at.map((id) => ({ at: id, message }))),
@@ -94,8 +112,8 @@ interface Split {
   readonly outer: readonly Contribution[];
   /** Connections and shared owners. Neither can cross the border. */
   readonly links: readonly TableNode[];
-  /** Linked uses that supply the region's inputs from their own answers. */
-  readonly repeats: readonly string[];
+  /** Inputs of linked uses that repeat the region with their own answers. */
+  readonly repeats: readonly { readonly path: string; readonly use: string }[];
 }
 
 /** A binding may be stored anywhere in its scope. Isolation needs it beside its element. */
@@ -130,7 +148,7 @@ function sharedPath(split: Split, path: string): TemplateDiagnostic[] {
   const outside = [
     ...near(split.outer),
     ...split.links.filter((row) => overlap(pathOf(row), path)).map(({ id }) => id),
-    ...split.repeats,
+    ...split.repeats.filter((input) => overlap(input.path, path)).map(({ use }) => use),
   ];
   if (outside.length === 0) return [];
   const message = `${path}: shared across the border of the region`;
@@ -256,7 +274,7 @@ function keepContracts(
     const site = uses.find(({ at }) => {
       const row = read(at);
       if (row === undefined) return false;
-      return ownerOf(read, row.tag === TAGS.binding ? prop(row, "element") : at) === owner;
+      return scopeOwner(read, row.tag === TAGS.binding ? prop(row, "element") : at) === owner;
     });
     if (site === undefined)
       reject(
@@ -264,7 +282,16 @@ function keepContracts(
         `${path}: only linked uses carry this input here, so its contract would be lost. Mark a variable first`,
         path,
       );
-    builder.set(site.at, "contract", facts);
+    const row = read(site.at);
+    if (row?.tag === TAGS.region)
+      builder.set(
+        site.at,
+        "when",
+        mapReads(row.props["when"] ?? {}, (item) =>
+          item.read === path ? { ...item, contract: facts } : item,
+        ),
+      );
+    else builder.set(site.at, "contract", facts);
   }
 }
 

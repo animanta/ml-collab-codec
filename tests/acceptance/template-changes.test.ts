@@ -20,7 +20,7 @@ import {
   projectTemplate,
   submitSemanticPlan,
 } from "../../src/index.ts";
-import type { ProviderId, Table } from "../../src/index.ts";
+import type { ProviderId, Table, TemplateExpression } from "../../src/index.ts";
 import { createTemplateAdmission } from "../../src/template/admission.ts";
 import {
   contract,
@@ -34,6 +34,7 @@ import {
   run,
   shown,
   sites,
+  withIsolatedCopy,
 } from "../support/templates.ts";
 
 /** `terms.days` in prose and a property, two linked uses, one of them connected outward. */
@@ -63,6 +64,20 @@ function agreement(): { table: Table; own: string; joined: string } {
   return { table, own, joined };
 }
 
+/** The region shows only under a condition on its own input and one of the document's. */
+function conditional(when: TemplateExpression): { table: Table; own: string; joined: string } {
+  const { table, ...uses } = agreement();
+  const [region = ""] = ids(table, "templateRegion");
+  return { ...uses, table: draft(table, contract, (author) => author.setCondition(region, when)) };
+}
+
+const limits: TemplateExpression = {
+  all: [
+    { atMost: [{ read: "terms.days" }, { value: 45 }] },
+    { greater: [{ read: "hold", from: "document" }, { value: 1 }] },
+  ],
+};
+
 const renamed = (table: Table, from: string, to: string): Table =>
   applyChanges(
     table,
@@ -86,6 +101,51 @@ test("T01 A rename reaches every use, answer and linked use without changing the
   expect(shown(projectTemplate(group, contract), contract)).toBe(before);
   expect(inputs(group, contract, [joined])).toEqual({ "payment.period": ["answered", 7] });
   expect(projectTemplate(group, contract).scopes.flatMap(({ unused }) => unused)).toEqual([]);
+});
+
+test("T01 A rename reaches the reads of conditions in the scope that owns the path", () => {
+  const { table, own, joined } = conditional(limits);
+  const before = shown(projectTemplate(table, contract), contract);
+  const both = renamed(renamed(table, "terms.days", "period"), "hold", "wait");
+  expect(both.get(ids(both, "templateRegion")[0] ?? "")?.props["when"]).toEqual({
+    all: [
+      { atMost: [{ read: "terms.period" }, { value: 45 }] },
+      { greater: [{ read: "wait", from: "document" }, { value: 1 }] },
+    ],
+  });
+  expect(shown(projectTemplate(both, contract), contract)).toBe(before);
+  expect(inputs(both, contract, [own])).toEqual({ "terms.period": ["answered", 45] });
+  expect(inputs(both, contract, [joined])).toEqual({ "terms.period": ["answered", 7] });
+
+  // The document's own path is renamed. The input of a use with the same name is not.
+  const outward = conditional({
+    less: [{ read: "limit", from: "document", type: "integer" }, { value: 9 }],
+  });
+  const local = draft(outward.table, contract, (author, builder) => {
+    builder.insertNode(outward.own, 0, {
+      id: "slot",
+      tag: "templateAnswer",
+      props: { path: "limit", value: "x" },
+    });
+    author.setAnswer([], "limit", 3);
+  });
+  const moved = renamed(local, "limit", "ceiling");
+  expect(inputs(moved, contract)).toMatchObject({ ceiling: ["answered", 3] });
+  expect(moved.get("slot")?.props["path"]).toBe("limit");
+});
+
+test("T01 A changed condition makes a rename of its path stale", () => {
+  const { table } = conditional(limits);
+  const { join } = room(table, contract);
+  const [alice, bob] = [join("alice"), join("bob")];
+  submitSemanticPlan(alice.client, planTemplateRename(table, contract, "hold", "wait"));
+  bob.edit((author) => {
+    author.setCondition(ids(table, "templateRegion")[0] ?? "", {
+      less: [{ read: "hold", from: "document" }, { value: 100 }],
+    });
+  });
+  expect(bob.submit().outcome).toBe("applied");
+  expect(alice.client.getStatus().retained.map(({ status }) => status)).toEqual(["conflict"]);
 });
 
 test("T01 A rename refuses taken, unknown, unchanged and malformed paths", () => {
@@ -292,6 +352,22 @@ test("T01 Filling and plain edits skip the complete projection", () => {
   expect(admission.counts.full).toBe(3);
 });
 
+test("T04 A fill skips the complete projection unless a condition reads the answer", () => {
+  const { table, own } = conditional(limits);
+  const admission = createTemplateAdmission(contract);
+  expect(admission.validate(table, [], table)).toBeNull();
+  const full = (instance: readonly string[], path: string, value: number | string) => {
+    const before = admission.counts.full;
+    const builder = new ChangeBuilder(table, { replica: "fill", seq: before });
+    new TemplateAuthor(builder, contract, createAllocator("f")).setAnswer(instance, path, value);
+    expect(admission.validate(builder.current(), builder.changes, table)).toBeNull();
+    return admission.counts.full - before;
+  };
+  expect(full([], "party.name", "Bo")).toBe(0);
+  expect(full([own], "terms.days", 60)).toBe(1);
+  expect(full([], "hold", 1)).toBe(1);
+});
+
 /** Small deterministic generator, so a failure names its seed. */
 function random(seed: number): (limit: number) => number {
   let state = seed;
@@ -326,6 +402,13 @@ function mutate(
     },
     { id: `n${seed}`, tag: "deadline", props: pick(2) === 0 ? {} : { days: 3 } },
   ][pick(7)];
+  if (pick(12) === 0) {
+    const [region = row.id] = ids(table, "templateRegion");
+    const from = pick(2) === 0 ? {} : { from: "document" };
+    const when = { atMost: [{ read: path, ...from, type: "integer" }, { value: pick(40) }] };
+    builder.set(region, "when", pick(4) === 0 ? undefined : when);
+    return;
+  }
   switch (pick(8)) {
     case 0:
       if (spec !== undefined) builder.insertNode(row.id, pick(row.children.length + 1), spec);
@@ -357,20 +440,18 @@ function mutate(
 }
 
 test("T01 Quick admission agrees with a complete projection after random edits", () => {
+  const { table } = agreement();
+  const isolated = withIsolatedCopy(table, ["terms.days"]);
+  for (const start of [table, conditional(limits).table, isolated]) agrees(start);
+});
+
+function agrees(table: Table): void {
   const admission = createTemplateAdmission(contract);
-  const { table: plain } = agreement();
-  const [region = ""] = ids(plain, "templateRegion");
-  const table = draft(
-    plain,
-    contract,
-    (author) => author.copyRegion(plain, region, ROOT_ID, 0, { localize: ["terms.days"] }),
-    "i",
-  );
   expect(admission.validate(table, [], table)).toBeNull();
   let current = table;
   let accepted = 0;
   let quick = 0;
-  for (let seed = 1; seed <= 6000; seed++) {
+  for (let seed = 1; seed <= 4000; seed++) {
     if (seed % 40 === 0) current = table;
     const builder = new ChangeBuilder(current, { replica: "fuzz", seq: seed });
     try {
@@ -394,4 +475,4 @@ test("T01 Quick admission agrees with a complete projection after random edits",
   }
   expect(accepted).toBeGreaterThan(300);
   expect(quick).toBeGreaterThan(100);
-});
+}

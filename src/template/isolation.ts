@@ -1,7 +1,46 @@
 import { mapReferenceRoles } from "../composition/fragments.ts";
 import type { SchemaProfile } from "../core/schema.ts";
+import { ROOT_ID } from "../core/table.ts";
+import type { Table, TableNode } from "../core/table.ts";
 import type { ComponentNode } from "../core/types.ts";
-import type { Crossing } from "./scope.ts";
+import { TAGS, TemplateError } from "./format.ts";
+
+export function isIsolated(row: TableNode | undefined): boolean {
+  return row?.tag === TAGS.region && row.props["isolated"] === true;
+}
+
+/** Isolated regions around a row, innermost first. */
+export function isolation(table: Table, row: TableNode): string[] {
+  const out: string[] = [];
+  for (let id = row.parentId; id !== null; id = table.get(id)?.parentId ?? null)
+    if (isIsolated(table.get(id))) out.push(id);
+  return out;
+}
+
+/** The nearest owner of answers at or above `id`: a linked use, an isolated region or the root. */
+export function scopeOwner(read: (id: string) => TableNode | undefined, id: string): string {
+  for (let row = read(id); row !== undefined; row = read(row.parentId ?? ROOT_ID)) {
+    if (row.tag === TAGS.use || isIsolated(row)) return row.id;
+    if (row.parentId === null) break;
+  }
+  return ROOT_ID;
+}
+
+/** A reference that enters or leaves an isolated region. */
+export interface Crossing {
+  /** The referring element, then its target. */
+  readonly at: readonly string[];
+  /** Isolated regions around the referring element. */
+  readonly from: readonly string[];
+  readonly message: string;
+}
+
+export function refuseCrossings(crossings: readonly Crossing[]): void {
+  if (crossings.length > 0)
+    throw new TemplateError(
+      crossings.flatMap(({ at, message }) => at.map((id) => ({ at: id, message }))),
+    );
+}
 
 interface Site {
   readonly key: string;

@@ -44,10 +44,36 @@ export function rekey(
     : each(items, (_role, key) => (keys.has(key) ? prefix + key : key));
 }
 
-/** What the host schema can check while some answers are missing. */
-export function withoutVariables(node: ComponentNode): ComponentNode {
-  const content = (node.content ?? []).flatMap((item): ContentItem[] =>
-    typeof item === "string" ? [item] : item.tag === TAGS.variable ? [] : [withoutVariables(item)],
+/**
+ * Stands for a region that is not shown while linked uses are assembled. It keeps the content
+ * so that keys declared there are renamed together with the references to them outside.
+ */
+export function hiddenRegion(
+  id: string,
+  state: "unmet" | "pending",
+  content: ContentItem[],
+): ComponentNode {
+  return { id, tag: TAGS.region, props: { state }, content };
+}
+
+/** Leave out unmet regions, and keep an empty placeholder for each pending one. */
+export function withoutHidden(items: readonly ContentItem[]): ContentItem[] {
+  return joinText(
+    items.flatMap((item): ContentItem[] => {
+      if (typeof item === "string") return [item];
+      if (item.tag !== TAGS.region)
+        return [{ ...item, content: withoutHidden(item.content ?? []) }];
+      return item.props["state"] === "pending" ? [{ ...item, content: [] }] : [];
+    }),
   );
+}
+
+/** What the host schema can check while some answers are missing. */
+export function withoutPlaceholders(node: ComponentNode): ComponentNode {
+  const content = (node.content ?? []).flatMap((item): ContentItem[] => {
+    if (typeof item === "string") return [item];
+    const placeholder = item.tag === TAGS.variable || item.tag === TAGS.region;
+    return placeholder ? [] : [withoutPlaceholders(item)];
+  });
   return { ...node, content };
 }

@@ -1093,10 +1093,19 @@ reports it as a local check, which decoding performs. Every other
 requirement of the host schema stands, and a projection must satisfy the
 unchanged host schema. Missing answers make a projection incomplete, not invalid.
 
+### Conditions and exact decimals
+
+[Conditions and exact decimals](template-conditions.md) defines the operators, the
+decimal text and the reasons for them. A condition is `met`, `unmet` or `pending`.
+It is pending only while an unknown input can change the result. Types are checked
+before any input is answered. A read names its scope and never falls back to an
+outer input with the same path. Leaving a region out keeps its answers and their
+identity. Integers and decimals compare exactly. A `number` contract is refused.
+
 ### Isolated regions
 
 [Isolated regions](template-regions.md) own their answers. No binding, linked
-use, host reference or shared owner may cross their border, and admission
+use, condition, host reference or shared owner may cross their border, and admission
 refuses an edit that makes one cross. Isolating reports every crossing and
 copies a shared answer only for the paths its author names. A copy receives
 fresh IDs and domain keys, keeps partial answers and needs no other document.

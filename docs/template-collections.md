@@ -61,8 +61,30 @@ items, or in `fields` to copy the current answer into the item.
 Values marked later inside repeated content are stored for every item that shows
 them, so marking changes nothing visible.
 
-Other rows that already show further items are not absorbed. Finding which row
-belongs to which item is [matching](template-matching.md#tables-and-other-repeated-content).
+Other rows that already show further items are not absorbed. Adopt them as below, or let
+[matching](template-matching.md#tables-and-other-repeated-content) find which row belongs to which item.
+
+### Adopt rows that already exist
+
+A price list and a schedule both show “Design” and “Review”, in different orders, and nothing is
+marked yet. The author decides which rows show the same item. In one transaction:
+
+1. Mark the fields of the first price and `repeat` it. The collection now has one item.
+2. Read the values of the second price, pass them to `insertItem` and delete that row. The
+   repetition shows it again.
+3. In the schedule, keep one delivery. Read the others, write their fields to their items with
+   `setAnswer([item], field, value)` and delete those rows.
+4. Mark the kept delivery and pass its item to `repeat`:
+
+```js
+const deliveries = collections.repeat("delivery", "delivery", "services", { item: second });
+collections.setOrder(deliveries, { by: "month" });
+```
+
+The document looks the same afterwards. `repeat` refuses a row whose values differ from its item.
+Rows that were deleted are shown under IDs of their items. Run the whole sequence on prose
+and on property rows with `node tests/fixtures/template-author-rows.mjs` after `bun run build`.
+It gives the same inputs as matching the document against a known template.
 
 ## Choices and computed values of an item
 

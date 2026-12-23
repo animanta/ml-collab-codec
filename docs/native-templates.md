@@ -1,5 +1,7 @@
 # Native templates and semantic actions
 
+This guide covers version 1. The [document-derived template design](design/document-derived-templates.md) describes the planned extension.
+
 Add `compositionComponents` to the host schema and permit definition and occurrence
 nodes where the host accepts template metadata. Definitions contain fixed fragment
 data and `compositionField` children. An occurrence pins the definition ID and

@@ -13,6 +13,7 @@ selective undo. The same schema defines valid state in both modes.
 | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Edit a file or accept a proposal    | Codec parses, normalizes, validates, diffs and reports diagnostics. The host presents the document, preserves the read basis of proposals and makes acceptance explicit.                                                                                                    |
 | Work together on one document       | One logical authority admits atomic changes, preserves causal identity and keeps other people's edits during own-group undo. The host supplies identity, access, storage and transport.                                                                                     |
+| Parameterize existing content       | Authors mark uses in place or try a known structure. Preview visible repairs separately from semantic changes. Reuse the result or supply typed inputs to a tool.                                                                                                           |
 | Reuse a template                    | The definition and occurrences are persisted. Partial answers survive reopening. Reusable derived definitions keep their constraints and stable source relationships. The host owns derivation policy and attribution metadata.                                             |
 | Compose different formats           | The host assembles compatible schema declarations, pins dependencies and resolves references. Each document has one interpretation and authority. Application modules own rendering, actions, resources and format-specific behavior.                                       |
 | Play in a private World             | Codec supplies participant-scoped projections, atomic rule actions and durable coordination. World owns the game and interaction. Shell owns the room, invitations, transfer and sharing. A portable open-history copy cannot confer membership or reconstruct hidden play. |
@@ -32,6 +33,7 @@ guides own their presentation and visual references.
 - [Acceptance inventory](acceptance.md) defines observable outcomes.
   [Collaboration acceptance](acceptance-collaboration.md) and
   [library acceptance](acceptance-library.md) provide the detailed scenarios.
+- [Document-derived templates and staged matching](design/document-derived-templates.md)
 - [Native composition, data and actions](proposals/template-proposal-composition-data-and-operations.md)
   defines persistent interfaces, repetition and guarded consequences.
 - [World composition and versioned components](proposals/proposal-world-runtime-composition-and-evolution.md)

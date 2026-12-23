@@ -1062,6 +1062,22 @@ foreign edits and avoid treating equal values as proof of common authorship.
 
 ## 21. Native composition and guarded semantic actions
 
+The [document-derived template contract](design/document-derived-templates.md)
+extends the version 1 profile. A document serves as an implicit root. Optional
+named regions identify reusable content. Infer the typed interface from native
+uses, preserving dotted paths and item identity. Naming, isolation and reuse
+are independent operations. Keep version 1 documents readable and editable.
+
+Matching reads a snapshot without mutation. Report structural fit, outstanding
+inputs and applicability independently. Preserve competing explanations and
+distinguish a bounded search that stopped early from a complete negative result.
+A host may consume a derived projection directly. Applying a repair or semantic
+conversion requires separate authorization and guarded validation of the
+affected structure, template and bindings. Recheck after each accepted change.
+External job execution and fallback policy belong to the host.
+
+### Version 1 compatibility
+
 The host opts into the version 1 native template component declarations and installs
 a composition candidate validator. Definition and field carriers, occurrence
 version pins, and ordered stable item rows are persisted as ordinary document

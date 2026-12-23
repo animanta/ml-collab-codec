@@ -50,7 +50,7 @@ class Renamer {
     const { from, to } = this;
     const { reader } = this.resolver;
     const { variables, bindings, uses } = reader.scope(id);
-    const { answers, connections } = reader.carriers(id);
+    const { answers, connections, owners } = reader.carriers(id);
     const model = this.resolver.model(id);
     if (model.content.has(to) || contractAt(model, to) !== undefined)
       reject(
@@ -64,7 +64,7 @@ class Renamer {
         `${to}: the path already exists`,
         to,
       );
-    for (const row of [...answers, ...connections])
+    for (const row of [...answers, ...connections, ...owners])
       if (within(pathOf(row), to)) reject(row.id, `${to}: the path already exists`, to);
     for (const row of variables) this.site(row);
     for (const row of bindings) {
@@ -74,6 +74,12 @@ class Renamer {
     }
     for (const row of answers) this.answer(row);
     for (const row of connections) this.connection(row, "path");
+    for (const row of owners) {
+      if (this.contains(pathOf(row)))
+        reject(row.id, `${from}: another document names this member of a shared value`, from);
+      const moved = this.moved(pathOf(row));
+      if (moved !== undefined) this.write(row.id, ["path"], moved);
+    }
     for (const use of uses)
       for (const row of reader.carriers(use.id).connections) this.connection(row, "to");
   }

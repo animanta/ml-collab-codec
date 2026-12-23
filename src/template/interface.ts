@@ -99,6 +99,7 @@ export function inferInterface(items: readonly Contribution[], definitions: Json
   if (message !== undefined) explain(items, definitions, message);
   const paths = new Map<string, Contribution[]>();
   for (const item of items) {
+    if (item.link === true) continue;
     const known = paths.get(item.path);
     if (known === undefined) paths.set(item.path, [item]);
     else known.push(item);

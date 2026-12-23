@@ -1093,6 +1093,15 @@ reports it as a local check, which decoding performs. Every other
 requirement of the host schema stands, and a projection must satisfy the
 unchanged host schema. Missing answers make a projection incomplete, not invalid.
 
+### Shared owners
+
+[Shared values](shared-values.md) defines the pinned reference and the link to an
+answer owned by another document. The value resolves at the stored revision and
+moves only when an author selects another. An unreadable value is unavailable,
+which differs from unanswered, and the referring document never stores it. The
+host authorizes each lookup and recovers the revision. Admission of one document
+never reads another.
+
 ### Persistent semantics and guarded edits
 
 The host registers native semantic elements and candidate validation. Persist

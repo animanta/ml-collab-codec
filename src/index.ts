@@ -260,3 +260,13 @@ export { templateValidator } from "./template/admission.ts";
 export { planTemplateRename } from "./template/rename.ts";
 export { editsOnlyAnswers, previewTemplateImpact } from "./template/review.ts";
 export type { TemplateImpact } from "./template/review.ts";
+export { resolveOwners } from "./template/owners.ts";
+export type {
+  OwnerLookup,
+  OwnerRead,
+  OwnerReads,
+  PinnedReference,
+  TemplateOwner,
+} from "./template/owners.ts";
+export { readOwner, tableAtRevision } from "./template/owner-read.ts";
+export { OwnerAuthor } from "./template/owner-author.ts";

@@ -319,8 +319,13 @@ function mutate(
     { id: `n${seed}`, tag: "templateVariable", props: { path } },
     { id: `n${seed}`, tag: "templateConnection", props: { path: "terms.days", to: path } },
     { id: ["d", "m0", `u/${seed}`, `n${seed}`][pick(4)] ?? "", tag: "p", children: [value] },
+    {
+      id: `n${seed}`,
+      tag: "templateOwner",
+      props: { path, document: "other", epoch: "e", revision: 1, field: "name" },
+    },
     { id: `n${seed}`, tag: "deadline", props: pick(2) === 0 ? {} : { days: 3 } },
-  ][pick(6)];
+  ][pick(7)];
   switch (pick(8)) {
     case 0:
       if (spec !== undefined) builder.insertNode(row.id, pick(row.children.length + 1), spec);

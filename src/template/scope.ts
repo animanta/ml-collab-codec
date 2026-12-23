@@ -17,6 +17,8 @@ export interface Contribution {
   readonly at: string;
   /** The host schema may omit this property, so an answer is not needed. */
   readonly optional: boolean;
+  /** Records the type of a value owned by another document. It is not a use of the path. */
+  readonly link?: true;
 }
 
 interface ScopeRows {
@@ -99,6 +101,8 @@ export class ScopeReader {
       const parent = row.parentId === null ? undefined : table.get(row.parentId)?.tag;
       if (row.tag === TAGS.answer && row.parentId !== ROOT_ID && parent !== TAGS.use)
         reject(row.id, "an answer belongs to the document root or a linked use");
+      if (row.tag === TAGS.owner && row.parentId !== ROOT_ID && parent !== TAGS.use)
+        reject(row.id, "an owner belongs to the document root or a linked use");
       if (row.tag === TAGS.binding && row.parentId !== ROOT_ID && parent !== TAGS.region)
         reject(row.id, "a binding belongs to the document root or a region");
       if (row.tag === TAGS.use) this.regionOf(row);
@@ -150,6 +154,7 @@ export class ScopeReader {
     return {
       answers: own.filter(({ tag }) => tag === TAGS.answer),
       connections: own.filter(({ tag }) => tag === TAGS.connection),
+      owners: own.filter(({ tag }) => tag === TAGS.owner),
     };
   }
 
@@ -202,6 +207,12 @@ export class ScopeReader {
       const inner = this.contributions(use.id, [...active, id]);
       for (const connection of this.carriers(use.id).connections)
         out.push(...inner.flatMap((item) => reroot(item, connection, use.id)));
+    }
+    const used = out.map(({ path }) => path);
+    for (const row of this.carriers(id).owners) {
+      const path = pathOf(row);
+      if (used.some((use) => within(use, path) || within(path, use)))
+        out.push(...this.own(row, {}, true).map((item) => ({ ...item, link: true as const })));
     }
     this.contributed.set(id, out);
     return out;

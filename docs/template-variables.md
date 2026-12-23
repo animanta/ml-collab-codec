@@ -34,14 +34,15 @@ after `bun run build`.
 </agreement>
 ```
 
-| Element              | Meaning                                                                                                |
-| -------------------- | ------------------------------------------------------------------------------------------------------ |
-| `templateVariable`   | Shows the answer at `path` as text. With `type="content"` it shows document nodes.                     |
-| `templateBinding`    | Supplies one `property` of the `element` with that ID. The element itself holds no value.              |
-| `templateAnswer`     | The only stored copy of an answer. It is a child of the document root or of a linked use.              |
-| `templateRegion`     | Names a range of siblings. It changes no binding and does not appear in the projection.                |
-| `templateUse`        | Repeats a region of the same document with its own answers.                                            |
-| `templateConnection` | Lets the input `path` of a linked use share the variable `to` of the enclosing scope, answered or not. |
+| Element              | Meaning                                                                                                   |
+| -------------------- | --------------------------------------------------------------------------------------------------------- |
+| `templateVariable`   | Shows the answer at `path` as text. With `type="content"` it shows document nodes.                        |
+| `templateBinding`    | Supplies one `property` of the `element` with that ID. The element itself holds no value.                 |
+| `templateAnswer`     | The only stored copy of an answer. It is a child of the document root or of a linked use.                 |
+| `templateRegion`     | Names a range of siblings. It changes no binding and does not appear in the projection.                   |
+| `templateUse`        | Repeats a region of the same document with its own answers.                                               |
+| `templateConnection` | Lets the input `path` of a linked use share the variable `to` of the enclosing scope, answered or not.    |
+| `templateOwner`      | Takes the input `path` from another document at an exact revision. See [shared values](shared-values.md). |
 
 An answer uses one carrier: child text for a string, child nodes for content,
 `value` for a number or boolean, and `data` for an array or object.
@@ -81,7 +82,8 @@ members stored inside an object answer. Submit the plan with
 The path belongs to the document scope. To rename an input that exists only in
 a linked use, rename it in the source region. The plan is refused when the new
 path exists, when the host schema names the member, or when a connection shares
-the containing object. A concurrent edit that adds or changes a use or answer
+the containing object. A link to another document keeps its reference and only its
+local path moves. A concurrent edit that adds or changes a use or answer
 of either path makes the request stale. In a restricted view the request is
 refused if a hidden element uses either path.
 
@@ -141,8 +143,8 @@ create two answers. The second request is refused with the path and both rows.
 
 Later constructs keep these rules. A collection item becomes another owner of
 answers beside the document root and a linked use. Conditions and computed
-values read paths of the enclosing scopes. A shared owner in another document
-supplies answers through a connection, not through a second copy.
+values read paths of the enclosing scopes. A [shared owner](shared-values.md) in
+another document supplies answers through a link, not through a second copy.
 
 ## Limits
 

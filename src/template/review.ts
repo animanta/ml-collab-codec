@@ -4,6 +4,7 @@ import { ROOT_ID } from "../core/table.ts";
 import type { Table } from "../core/table.ts";
 import { TAGS, isTemplateTag } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
+import type { OwnerReads } from "./owners.ts";
 import { projectTemplate } from "./project.ts";
 import type { TemplateScope } from "./project.ts";
 
@@ -17,10 +18,11 @@ export function previewTemplateImpact(
   before: Table,
   after: Table,
   schema: TemplateSchema,
+  owners?: OwnerReads,
 ): readonly TemplateImpact[] {
   const uses = (table: Table): Map<string, TemplateScope> =>
     new Map(
-      projectTemplate(table, schema).scopes.flatMap((scope) =>
+      projectTemplate(table, schema, owners).scopes.flatMap((scope) =>
         scope.instance.length === 0 ? [] : [[canonicalJson(scope.instance), scope]],
       ),
     );

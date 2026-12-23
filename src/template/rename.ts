@@ -1,0 +1,210 @@
+import { planSemanticAction } from "../composition/actions.ts";
+import type { ActionChecks, SemanticPlan } from "../composition/actions.ts";
+import { segments } from "../composition/native.ts";
+import { renameContract } from "../composition/rename.ts";
+import type { ActionRead } from "../core/action-guards.ts";
+import { getAtPath } from "../core/json-path.ts";
+import type { PropPath } from "../core/json-path.ts";
+import { ROOT_ID } from "../core/table.ts";
+import type { Table, TableNode } from "../core/table.ts";
+import type { JsonValue } from "../core/types.ts";
+import { isJsonObject } from "../core/types.ts";
+import { TAGS, TemplateError, contractProblem, reject, within } from "./format.ts";
+import type { TemplateSchema } from "./format.ts";
+import { contractAt } from "./interface.ts";
+import { evaluateTemplate } from "./project.ts";
+import type { Resolver } from "./resolve.ts";
+import { isIsolated, pathOf } from "./scope.ts";
+
+const TEMPLATE_RENAME_POLICY = "template.rename/1";
+
+interface Write {
+  readonly node: string;
+  readonly path: PropPath;
+  readonly value: JsonValue | undefined;
+}
+
+class Renamer {
+  readonly writes: Write[] = [];
+  readonly reads: ActionRead[] = [];
+  private readonly renamed = new Set<string>();
+  private readonly visited = new Set<string>();
+  private readonly keys: readonly string[];
+  private readonly oldName: string;
+  private readonly to: string;
+
+  constructor(
+    private readonly table: Table,
+    private readonly resolver: Resolver,
+    private readonly from: string,
+    private readonly newName: string,
+  ) {
+    this.keys = segments(from);
+    this.oldName = this.keys.at(-1) ?? "";
+    this.to = [...this.keys.slice(0, -1), newName].join(".");
+  }
+
+  /** Rename in one scope. Linked uses follow when their region contains a renamed element. */
+  scope(id: string): void {
+    this.visited.add(id);
+    const { from, to } = this;
+    const { reader } = this.resolver;
+    const { variables, bindings, uses } = reader.scope(id);
+    const { answers, connections } = reader.carriers(id);
+    const model = this.resolver.model(id);
+    if (model.content.has(to) || contractAt(model, to) !== undefined)
+      reject(
+        [
+          ...new Set(
+            [...model.paths].flatMap(([path, items]) =>
+              within(path, to) || within(to, path) ? items.map(({ at }) => at) : [],
+            ),
+          ),
+        ],
+        `${to}: the path already exists`,
+        to,
+      );
+    for (const row of [...answers, ...connections])
+      if (within(pathOf(row), to)) reject(row.id, `${to}: the path already exists`, to);
+    for (const row of variables) this.site(row);
+    for (const row of bindings) {
+      if (this.contains(pathOf(row)))
+        reject(row.id, `${from}: the host names this member of a bound property`, from);
+      this.site(row);
+    }
+    for (const row of answers) this.answer(row);
+    for (const row of connections) this.connection(row, "path");
+    for (const use of uses)
+      for (const row of reader.carriers(use.id).connections) this.connection(row, "to");
+  }
+
+  /** Every scope that shares a renamed element, starting with the owner of the path. */
+  run(owner: string): void {
+    this.scope(owner);
+    if (this.renamed.size === 0)
+      reject(this.from, "no variable, binding or connection uses this path");
+    const { reader } = this.resolver;
+    const uses = [...this.table.values()].filter(({ tag }) => tag === TAGS.use);
+    for (let found = true; found;) {
+      const next = uses.find((use) => {
+        if (this.visited.has(use.id)) return false;
+        const { variables, bindings, uses: nested } = reader.scope(use.id);
+        const rows = [
+          ...variables,
+          ...bindings,
+          ...nested.flatMap(({ id }) => reader.carriers(id).connections),
+        ];
+        return rows.some(({ id }) => this.renamed.has(id));
+      });
+      if (next !== undefined) this.scope(next.id);
+      found = next !== undefined;
+    }
+  }
+
+  private contains(path: string): boolean {
+    return path !== this.from && within(this.from, path);
+  }
+
+  private moved(path: string): string | undefined {
+    return within(path, this.from) ? this.to + path.slice(this.from.length) : undefined;
+  }
+
+  private write(node: string, path: PropPath, value: JsonValue | undefined): void {
+    this.writes.push({ node, path, value });
+  }
+
+  private site(row: TableNode): void {
+    if (this.renamed.has(row.id)) return;
+    const path = pathOf(row);
+    const moved = this.moved(path);
+    if (moved !== undefined) {
+      this.renamed.add(row.id);
+      this.write(row.id, ["path"], moved);
+    } else if (this.contains(path) && isJsonObject(row.props["contract"])) {
+      const { contract } = row.props;
+      const nested = this.keys.slice(segments(path).length);
+      const next = renameContract(contract, nested, this.oldName, this.newName);
+      if (next === contract) return;
+      this.renamed.add(row.id);
+      this.write(row.id, ["contract"], next);
+    }
+  }
+
+  private answer(row: TableNode): void {
+    const path = pathOf(row);
+    const moved = this.moved(path);
+    if (moved !== undefined) this.write(row.id, ["path"], moved);
+    if (!this.contains(path)) return;
+    const member = this.keys.slice(segments(path).length);
+    const target = [...member.slice(0, -1), this.newName];
+    this.reads.push(
+      { node: row.id, property: "data", objectPath: member },
+      { node: row.id, property: "data", objectPath: target },
+    );
+    if (getAtPath(row.props, ["data", ...target]) !== undefined)
+      reject(row.id, `${this.to}: the answer already has this member`, this.to);
+    const value = getAtPath(row.props, ["data", ...member]);
+    if (value === undefined) return;
+    this.write(row.id, ["data", ...member], undefined);
+    this.write(row.id, ["data", ...target], value);
+  }
+
+  private connection(row: TableNode, side: "path" | "to"): void {
+    const path = pathOf(row, side);
+    // Its other end would need the same new member name, in a scope this rename does not own.
+    if (this.contains(path))
+      reject(row.id, `${this.from}: a connection shares the containing object`, this.from);
+    const moved = this.moved(path);
+    if (moved === undefined || this.writes.some((w) => w.node === row.id && w.path[0] === side))
+      return;
+    if (side === "to") this.renamed.add(row.id);
+    this.write(row.id, [side], moved);
+  }
+}
+
+/**
+ * Rename one segment of a document path in every use, contract, answer and connection.
+ * Submit the plan with `submitSemanticPlan`. A concurrent edit that adds or changes a use
+ * of either path makes it stale, so a rename never splits one variable into two.
+ */
+export function planTemplateRename(
+  table: Table,
+  schema: TemplateSchema,
+  from: string,
+  newName: string,
+  checks: ActionChecks = {},
+  /** An isolated region whose own path is renamed, instead of a path of the document. */
+  region: string = ROOT_ID,
+): SemanticPlan {
+  try {
+    if (segments(newName).length !== 1) reject(newName, "expected one path segment", newName);
+    if (segments(from).at(-1) === newName)
+      reject(from, "the rename does not change the path", from);
+  } catch (error) {
+    if (error instanceof TemplateError) throw error;
+    reject(from, contractProblem(error), from);
+  }
+  if (region !== ROOT_ID && !isIsolated(table.get(region)))
+    reject(region, "only an isolated region has paths of its own", from);
+  const renamer = new Renamer(table, evaluateTemplate(table, schema).resolver, from, newName);
+  renamer.run(region);
+  const to = [...segments(from).slice(0, -1), newName].join(".");
+  const reads: ActionRead[] = [
+    { node: ROOT_ID, templatePath: from },
+    { node: ROOT_ID, templatePath: to },
+    ...renamer.reads,
+  ];
+  return planSemanticAction(
+    table,
+    TEMPLATE_RENAME_POLICY,
+    reads,
+    {
+      rule: "rename",
+      apply: (builder) => {
+        for (const { node, path, value } of renamer.writes) builder.set(node, path, value);
+      },
+    },
+    [],
+    checks,
+  );
+}

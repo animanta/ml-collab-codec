@@ -25,8 +25,8 @@ interface ScopeRows {
   readonly variables: readonly TableNode[];
   readonly bindings: readonly TableNode[];
   readonly uses: readonly TableNode[];
-  readonly answers: readonly TableNode[];
-  readonly connections: readonly TableNode[];
+  /** Isolated regions placed in this scope. They share none of its paths. */
+  readonly isolated: readonly TableNode[];
 }
 
 export function prop(row: TableNode, name: string): string {
@@ -110,8 +110,8 @@ function hostContract(host: SchemaProfile, tag: string, property: string): JsonO
 
 /** Reads template elements of one immutable table. Only isolated regions have their own scope. */
 export class ScopeReader {
-  private readonly scopes = new Map<string, ScopeRows>();
-  private readonly contributed = new Map<string, readonly Contribution[]>();
+  private readonly scopes: Map<string, ScopeRows>;
+  private readonly contributed: Map<string, readonly Contribution[]>;
   private readonly bound: readonly TableNode[];
   /** Bindings and linked uses whose target lies across the border of an isolated region. */
   readonly crossings: readonly Crossing[];
@@ -119,7 +119,15 @@ export class ScopeReader {
   constructor(
     readonly table: Table,
     private readonly host: SchemaProfile,
+    earlier?: ScopeReader,
   ) {
+    this.scopes = earlier?.scopes ?? new Map<string, ScopeRows>();
+    this.contributed = earlier?.contributed ?? new Map<string, readonly Contribution[]>();
+    if (earlier !== undefined) {
+      this.bound = earlier.bound;
+      this.crossings = earlier.crossings;
+      return;
+    }
     const rows = [...table.values()];
     this.bound = rows.filter(({ tag }) => tag === TAGS.binding);
     for (const row of rows) {
@@ -173,11 +181,13 @@ export class ScopeReader {
     if (known !== undefined) return known;
     const variables: TableNode[] = [];
     const uses: TableNode[] = [];
+    const isolated: TableNode[] = [];
     const elements = new Set<string>();
     const visit = (row: TableNode): void => {
       if (row.tag === TAGS.variable) variables.push(row);
       else if (row.tag === TAGS.use) uses.push(row);
-      else if (!isIsolated(row)) {
+      else if (isIsolated(row)) isolated.push(row);
+      else {
         const address = publicId(row);
         if (address !== undefined) elements.add(address);
         children(this.table, row.id).forEach(visit);
@@ -185,26 +195,42 @@ export class ScopeReader {
     };
     const owner = this.table.get(id);
     if (owner === undefined) reject(id, "unknown scope");
-    const own = children(this.table, id);
-    const answers = own.filter(({ tag }) => tag === TAGS.answer);
     if (id === ROOT_ID) visit(owner);
     else if (owner.tag !== TAGS.use) own.forEach(visit);
     else {
       // A linked use shows the region's content with its own answers, never the region's.
       const shared = children(this.table, this.regionOf(owner).id);
       shared.filter(({ tag }) => tag !== TAGS.answer).forEach(visit);
-      answers.forEach(visit);
+      this.carriers(id).answers.forEach(visit);
     }
     const rows = {
       id,
       variables,
       uses,
-      answers,
+      isolated,
       bindings: this.bound.filter((row) => elements.has(prop(row, "element"))),
-      connections: own.filter(({ tag }) => tag === TAGS.connection),
     };
     this.scopes.set(id, rows);
     return rows;
+  }
+
+  /** Read from the current table, because filling changes them without changing any use. */
+  carriers(id: string) {
+    const own = children(this.table, id);
+    return {
+      answers: own.filter(({ tag }) => tag === TAGS.answer),
+      connections: own.filter(({ tag }) => tag === TAGS.connection),
+    };
+  }
+
+  /** The same uses and contracts over a later table that only filled or edited plain content. */
+  over(table: Table): ScopeReader {
+    return new ScopeReader(table, this.host, this);
+  }
+
+  /** IDs of bound elements, including deleted ones. */
+  boundElements(): ReadonlySet<string> {
+    return new Set(this.bound.map((row) => prop(row, "element")));
   }
 
   /** Bindings whose element no longer exists have no effect. Undoing the deletion revives them. */
@@ -244,7 +270,7 @@ export class ScopeReader {
     }
     for (const use of scope.uses) {
       const inner = this.contributions(use.id, [...active, id]);
-      for (const connection of this.scope(use.id).connections)
+      for (const connection of this.carriers(use.id).connections)
         out.push(...inner.flatMap((item) => reroot(item, connection, use.id)));
     }
     this.contributed.set(id, out);

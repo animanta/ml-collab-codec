@@ -3,7 +3,7 @@
 Mark a value in an ordinary document as a variable, reuse a region of the same
 document, and preview either change before accepting it. This guide defines the
 native format chosen for the [document-derived templates](design/document-derived-templates.md).
-Repetition, conditions and path renaming still use the earlier
+Repetition and conditions still use the earlier
 [native composition](native-templates.md) elements. See the
 [implementation inventory](../PLANS.md#document-derived-templates) for the remaining work.
 
@@ -70,6 +70,40 @@ Projected IDs inside a linked use start with the ID of that use, for example
 `u/p`. Domain keys declared inside the region follow the same rule, and
 references to them stay inside the repeated copy.
 
+## Rename a path
+
+`planTemplateRename(table, schema, "terms.days", "period")` renames the last
+segment of a path. It covers every variable, binding, contract, answer and
+connection that shares the path, including linked uses of a renamed region and
+members stored inside an object answer. Submit the plan with
+`submitSemanticPlan` for one undoable step.
+
+The path belongs to the document scope. To rename an input that exists only in
+a linked use, rename it in the source region. The plan is refused when the new
+path exists, when the host schema names the member, or when a connection shares
+the containing object. A concurrent edit that adds or changes a use or answer
+of either path makes the request stale. In a restricted view the request is
+refused if a hidden element uses either path.
+
+## Admission cost
+
+`templateValidator` keeps the evaluation of the last accepted document. An edit
+of ordinary content outside regions, answers and bound elements needs no
+projection. Filling an answer evaluates the filled scope, the linked uses
+connected to it and the scopes that contain them. Every other edit, and every
+edit the quick path cannot accept, gets the complete projection, which also
+writes the diagnostic. Random edits check that both paths decide alike.
+
+`projectTemplate` always projects the whole document. Call it when the host
+needs the projected content, not to validate an edit.
+
+## Provider output
+
+Provider schemas for whole documents list a required property as optional when a binding could
+supply it, because these schemas cannot express the condition. `localOnly`
+names each such property. Decoding still refuses a missing property unless a
+binding in the same output supplies it.
+
 ## Format decisions
 
 The T01 example was tried in both authoring orders on prose and on childless
@@ -112,10 +146,6 @@ supplies answers through a connection, not through a second copy.
 
 ## Limits
 
-- Admission projects the whole document whenever it contains template elements.
-  Indexed reevaluation, as in `CompositionIndex`, is not available here yet.
-- Renaming a path across its uses, answers and connections has no operation yet.
 - Restricted views do not yet hide an answer while showing its uses.
-- Provider output schemas still demand a required property, bound or not.
 - Exact decimals are open in [#75](https://github.com/animanta/ml-collab-codec/issues/75).
   A number that does not survive conversion, such as "12.50", is reported.

@@ -1,40 +1,59 @@
-import { readPath } from "../composition/native.ts";
 import { DOCUMENT_LIMITS, normalizeDocument } from "../core/document-check.ts";
 import { publicId } from "../core/supplied.ts";
 import type { SchemaProfile } from "../core/schema.ts";
 import { ROOT_ID, TEXT_TAG, children, textOf } from "../core/table.ts";
 import type { Table, TableNode } from "../core/table.ts";
 import type { ComponentNode, ContentItem, JsonObject, JsonValue } from "../core/types.ts";
-import { checkCarriers, effectiveValues, readAnswer, scalarText } from "./answers.ts";
+import { scalarText } from "./answers.ts";
 import { joinText, rekey, withoutVariables } from "./content.ts";
-import { TAGS, TemplateError, reject, within } from "./format.ts";
+import { TAGS, TemplateError, reject } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
-import { contractAt, inferInterface } from "./interface.ts";
-import type { Interface } from "./interface.ts";
+import { Resolver } from "./resolve.ts";
+import type { Resolved, Slot, TemplateInput } from "./resolve.ts";
 import { keyCrossings } from "./isolation.ts";
-import type {
-  BoundNode,
-  Resolved,
-  Slot,
-  TemplateInput,
-  TemplateProjection,
-  TemplateScope,
-} from "./projection.ts";
 import { ScopeReader, isIsolated, pathOf, prop } from "./scope.ts";
 import type { Crossing } from "./scope.ts";
 
 /** Bounds nested linked uses, whose expansion can grow faster than the document. */
 const MAX_INSTANCES = 10_000;
 
+export interface TemplateScope {
+  /** Linked uses and isolated regions, outermost first. Empty for the document itself. */
+  readonly instance: readonly string[];
+  readonly region?: string;
+  readonly inputs: readonly TemplateInput[];
+  /** Answers and connections whose path has no use left. They stay until removed. */
+  readonly unused: readonly string[];
+  /** Projected content of a linked use or isolated region. */
+  readonly content?: readonly ContentItem[];
+}
+
+export interface TemplateProjection {
+  /** Host content. An unanswered variable stays in place as a `templateVariable` node. */
+  readonly root: ComponentNode;
+  readonly complete: boolean;
+  /** The document's own scope first, then the others in document order. */
+  readonly scopes: readonly TemplateScope[];
+  /** Bindings whose element was deleted. */
+  readonly detached: readonly string[];
+}
+
+/** An element with bound properties, as projected but before any key is renamed. */
+export interface BoundNode {
+  readonly row: TableNode;
+  readonly scope: Resolved;
+  readonly props: JsonObject;
+}
+
 export class Projector {
   readonly scopes: TemplateScope[] = [];
   readonly absent = new Map<string, Set<string>>();
-  readonly reader: ScopeReader;
+  readonly resolver: Resolver;
+  /** The outermost appearance of each scope, by owner. */
   readonly resolved = new Map<string, Resolved>();
   readonly bound: BoundNode[] = [];
   /** Isolated regions that directly contain a projected node, innermost first. */
   private readonly isolated = new Map<ComponentNode, string[]>();
-  private readonly models = new Map<string, Interface>();
   private readonly showing = new Set<Slot>();
   private nodes = 0;
 
@@ -44,12 +63,12 @@ export class Projector {
     /** A region whose references are examined as if it were already isolated. */
     private readonly candidate?: string,
   ) {
-    this.reader = new ScopeReader(table, host);
+    this.resolver = new Resolver(new ScopeReader(table, host), host);
   }
 
   document(): ComponentNode {
     const row = this.table.get(ROOT_ID) ?? reject(ROOT_ID, "table has no root");
-    const scope = this.resolve(ROOT_ID, []);
+    const scope = this.resolver.resolve(ROOT_ID, []);
     return this.node(row, scope, "", this.scope(scope, undefined));
   }
 
@@ -62,114 +81,6 @@ export class Projector {
     if (regions !== undefined) this.isolated.set(copy, regions);
   };
 
-  model(id: string): Interface {
-    const known = this.models.get(id);
-    if (known !== undefined) return known;
-    const model = inferInterface(this.reader.contributions(id), this.host.definitions);
-    this.models.set(id, model);
-    return model;
-  }
-
-  resolve(id: string, instance: readonly string[], outer?: Resolved): Resolved {
-    const { answers, bindings, connections } = this.reader.scope(id);
-    const model = this.model(id);
-    checkCarriers(this.table, [...answers, ...connections]);
-    const supplied = new Map<string, { value: JsonValue; at: string }>();
-    const slots = new Map<string, Slot>();
-    const unused: string[] = [];
-    const used = (path: string): boolean =>
-      model.content.has(path) || contractAt(model, path) !== undefined;
-    const byElement = new Map<string, TableNode[]>();
-    for (const row of bindings) {
-      const element = prop(row, "element");
-      byElement.set(element, [...(byElement.get(element) ?? []), row]);
-    }
-    // Slots refer back to the scope that owns their content, so it exists before its values.
-    const self: Resolved = {
-      slots,
-      instance,
-      unused,
-      bindings: byElement,
-      values: {},
-      inputs: new Map(),
-      supplied,
-      outer,
-    };
-    // Repetitions show the same rows, so the one nearest to the document stands for all.
-    if ((this.resolved.get(id)?.instance.length ?? Infinity) > instance.length)
-      this.resolved.set(id, self);
-    for (const row of answers) {
-      const path = pathOf(row);
-      if (!used(path)) unused.push(row.id);
-      else if (model.content.has(path)) {
-        if (row.props["value"] !== undefined || row.props["data"] !== undefined)
-          reject(row.id, `${path}: expected document content`, path);
-        slots.set(path, { nodes: children(this.table, row.id), scope: self, shown: false });
-      } else {
-        const value = readAnswer(this.table, row, model);
-        if (value !== undefined) supplied.set(path, { value, at: row.id });
-      }
-    }
-    const links = connections.flatMap((row) => {
-      const link = { row, path: pathOf(row), to: pathOf(row, "to") };
-      if (used(link.path)) return [link];
-      unused.push(row.id);
-      return [];
-    });
-    for (const { row, path, to } of links) {
-      const value = outer === undefined ? undefined : readPath(outer.values, to);
-      if (value !== undefined) supplied.set(path, { value, at: row.id });
-      for (const [slot, shared] of outer?.slots ?? [])
-        if (within(slot, to)) slots.set(path + slot.slice(to.length), shared);
-    }
-    self.values = effectiveValues(model, supplied);
-    self.inputs = new Map(
-      [...model.paths.keys()].map((path) => {
-        const link = links.find((candidate) => within(path, candidate.path));
-        const to = link === undefined ? undefined : link.to + path.slice(link.path.length);
-        const given = [...supplied.keys()].some((key) => within(path, key) || within(key, path));
-        const shared = to === undefined ? undefined : outer?.inputs.get(to)?.state;
-        return [path, this.input(model, path, self, given, shared, to)];
-      }),
-    );
-    return self;
-  }
-
-  private input(
-    model: Interface,
-    path: string,
-    { values, slots }: Pick<Resolved, "values" | "slots">,
-    given: boolean,
-    shared: TemplateInput["state"] | undefined,
-    connectedTo: string | undefined,
-  ): TemplateInput {
-    const uses = model.paths.get(path) ?? [];
-    const contract = contractAt(model, path);
-    const value = readPath(values, path);
-    const missing = (model.required.get(path) ?? []).filter(
-      (member) =>
-        readPath(values, member) === undefined &&
-        readPath(values, member.slice(0, member.lastIndexOf("."))) !== undefined,
-    );
-    const present = model.content.has(path) ? slots.has(path) : value !== undefined;
-    const own =
-      contract?.["const"] !== undefined
-        ? "fixed"
-        : given || slots.has(path)
-          ? "answered"
-          : "default";
-    return {
-      path,
-      contract,
-      sites: [...new Set(uses.map(({ at }) => at))],
-      state: present && missing.length === 0 ? (shared ?? own) : "unanswered",
-      ...(value === undefined ? {} : { value }),
-      ...(connectedTo === undefined ? {} : { connectedTo }),
-      ...(missing.length === 0 ? {} : { missing }),
-      optional: uses.every(({ optional }) => optional),
-    };
-  }
-
   /** Render a scope and record it, keeping scopes in document order. */
   private scope(resolved: Resolved, owner: TableNode | undefined): ContentItem[] {
     if (this.scopes.length >= MAX_INSTANCES)
@@ -178,12 +89,15 @@ export class Projector {
     const index = this.scopes.length;
     const base = { instance, inputs: [...inputs.values()], unused };
     this.scopes.push(base);
+    const id = owner?.id ?? ROOT_ID;
+    if ((this.resolved.get(id)?.instance.length ?? Infinity) > instance.length)
+      this.resolved.set(id, resolved);
     if (owner === undefined) return this.render(children(this.table, ROOT_ID), resolved, "");
     const repeated = owner.tag === TAGS.use;
-    const region = repeated ? this.reader.regionOf(owner) : owner;
+    const region = repeated ? this.resolver.reader.regionOf(owner) : owner;
     // An isolated region is shown in place, so only linked uses rename what they repeat.
     const prefix = instance
-      .map((id) => (this.table.get(id)?.tag === TAGS.use ? `${id}/` : ""))
+      .map((step) => (this.table.get(step)?.tag === TAGS.use ? `${step}/` : ""))
       .join("");
     const shown = joinText(this.render(children(this.table, region.id), resolved, prefix));
     const content = repeated ? rekey(shown, this.host, `${owner.id}/`, this.replaced) : shown;
@@ -207,7 +121,7 @@ export class Projector {
       case TAGS.region:
         return this.region(row, scope, prefix);
       case TAGS.use:
-        return this.scope(this.resolve(row.id, [...scope.instance, row.id], scope), row);
+        return this.scope(this.resolver.resolve(row.id, [...scope.instance, row.id], scope), row);
       case TAGS.variable:
         return this.variable(row, scope, prefix);
       default:
@@ -216,10 +130,11 @@ export class Projector {
   }
 
   private region(row: TableNode, scope: Resolved, prefix: string): ContentItem[] {
-    const items = isIsolated(row)
-      ? this.scope(this.resolve(row.id, [...scope.instance, row.id]), row)
+    const isolated = isIsolated(row);
+    const items = isolated
+      ? this.scope(this.resolver.resolve(row.id, [...scope.instance, row.id]), row)
       : this.render(children(this.table, row.id), scope, prefix);
-    if (isIsolated(row) || row.id === this.candidate)
+    if (isolated || row.id === this.candidate)
       for (const item of items)
         if (typeof item !== "string")
           this.isolated.set(item, [...(this.isolated.get(item) ?? []), row.id]);
@@ -292,19 +207,27 @@ function refuseCrossings(crossings: readonly Crossing[]): void {
  * result incomplete.
  */
 export function projectTemplate(table: Table, schema: TemplateSchema): TemplateProjection {
+  return evaluateTemplate(table, schema).projection;
+}
+
+export function evaluateTemplate(
+  table: Table,
+  schema: TemplateSchema,
+): { readonly projection: TemplateProjection; readonly resolver: Resolver } {
   const projector = new Projector(table, schema.host);
-  refuseCrossings(projector.reader.crossings);
+  refuseCrossings(projector.resolver.reader.crossings);
   const root = projector.document();
   refuseCrossings(projector.keyCrossings(root));
   const { diagnostics } = normalizeDocument(withoutVariables(root), schema.host, projector.absent);
   const first = diagnostics[0];
   if (first !== undefined) reject(first.path, `projected document: ${first.message}`);
-  return {
+  const projection = {
     root,
     complete: projector.scopes.every(({ inputs }) =>
       inputs.every(({ state, optional }) => state !== "unanswered" || optional),
     ),
     scopes: projector.scopes,
-    detached: projector.reader.detachedBindings().map(({ id }) => id),
+    detached: projector.resolver.reader.detachedBindings().map(({ id }) => id),
   };
+  return { projection, resolver: projector.resolver };
 }

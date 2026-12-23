@@ -1,29 +1,12 @@
 import type { Change, SubtreeRecord } from "../core/change.ts";
 import { canonicalJson } from "../core/change-codec.ts";
-import type { CandidateValidator } from "../core/invariants.ts";
 import { ROOT_ID } from "../core/table.ts";
 import type { Table } from "../core/table.ts";
-import { TAGS, TemplateError } from "./format.ts";
+import { TAGS, isTemplateTag } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
 import { projectTemplate } from "./project.ts";
 import { isIsolated } from "./scope.ts";
-import type { TemplateScope } from "./projection.ts";
-
-const tags = new Set<string>(Object.values(TAGS));
-
-/** Install beside the stored schema so direct edits meet the same rules as authored ones. */
-export function templateValidator(schema: TemplateSchema): CandidateValidator {
-  return (candidate) => {
-    if (![...candidate.values()].some(({ tag }) => tags.has(tag))) return null;
-    try {
-      projectTemplate(candidate, schema);
-      return null;
-    } catch (error) {
-      if (error instanceof TemplateError) return error.message;
-      throw error;
-    }
-  };
-}
+import type { TemplateScope } from "./project.ts";
 
 export interface TemplateImpact {
   readonly instance: readonly string[];
@@ -60,7 +43,7 @@ export function previewTemplateImpact(
 }
 
 function plain(record: SubtreeRecord): boolean {
-  return !tags.has(record.tag) && record.children.every(plain);
+  return !isTemplateTag(record.tag) && record.children.every(plain);
 }
 
 /**
@@ -112,7 +95,7 @@ export function editsOnlyAnswers(changes: readonly Change[], current: Table): bo
       case "nodeDelete":
         return (
           holds(change.subtree.id) &&
-          (isAnswer(change.subtree.id) || !tags.has(change.subtree.tag)) &&
+          (isAnswer(change.subtree.id) || !isTemplateTag(change.subtree.tag)) &&
           change.subtree.children.every(plain)
         );
       case "nodeMove":
@@ -126,11 +109,11 @@ export function editsOnlyAnswers(changes: readonly Change[], current: Table): bo
       case "textDelete":
         return inside(change.node);
       case "setTag":
-        return inside(change.node) && !tags.has(change.before) && !tags.has(change.after);
+        return inside(change.node) && !isTemplateTag(change.before) && !isTemplateTag(change.after);
       default:
         return isAnswer(change.node)
           ? change.path[0] !== "path"
-          : inside(change.node) && !tags.has(current.get(change.node)?.tag ?? "");
+          : inside(change.node) && !isTemplateTag(current.get(change.node)?.tag ?? "");
     }
   });
 }

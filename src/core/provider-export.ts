@@ -1,6 +1,8 @@
 import { dictionaryContract } from "./provider-dictionaries.ts";
 import type { DictionaryWire } from "./provider-dictionaries.ts";
+import { suppliedTags } from "./supplied.ts";
 import type { JsonObject, JsonValue } from "./types.ts";
+import { isJsonArray } from "./types.ts";
 import type { SchemaProfile } from "./schema.ts";
 import type { Budget, ProviderId } from "./provider-profiles.ts";
 import { PROVIDER_PROFILES } from "./provider-profiles.ts";
@@ -132,11 +134,28 @@ function closed(properties: Record<string, JsonValue>): JsonObject {
   };
 }
 
+/**
+ * Another node may supply a property of a node that has an ID, so its requirement depends on
+ * the rest of the document. The provider may leave it unset, and decoding checks the result.
+ */
+function documentProps(profile: SchemaProfile, tag: string, ctx: EmitContext): JsonObject {
+  const props = profile.standardProps[tag] ?? {};
+  const required = props["required"];
+  const targets = suppliedTags(profile);
+  if (!isJsonArray(required) || required.length === 0 || !targets.has(tag))
+    return emitSchema(props, `${tag}.props`, ctx);
+  for (const name of required)
+    ctx.localOnly.push(
+      `${tag}.props.${typeof name === "string" ? name : ""}:required unless another node supplies it`,
+    );
+  return emitSchema({ ...props, required: [] }, `${tag}.props`, ctx);
+}
+
 function nodeSchema(profile: SchemaProfile, tag: string, ctx: EmitContext): JsonObject {
   const component = profile.components[tag];
   const properties: Record<string, JsonValue> = { tag: { enum: [tag] } };
   if (component?.identity === "stable") properties["id"] = { type: "string" };
-  properties["props"] = emitSchema(profile.standardProps[tag] ?? {}, `${tag}.props`, ctx);
+  properties["props"] = documentProps(profile, tag, ctx);
   if (component?.content.mode !== "none") {
     const branches: JsonObject[] = allowedChildren(profile, tag).map((child) => ({
       $ref: `#/$defs/node_${child}`,
@@ -184,7 +203,7 @@ function rowSchema(
   if (!root) properties["parent"] = { type: "string" };
   properties["tag"] = { enum: [tag] };
   if (profile.components[tag]?.identity === "stable") properties["id"] = { type: "string" };
-  properties["props"] = emitSchema(profile.standardProps[tag] ?? {}, `${tag}.props`, ctx);
+  properties["props"] = documentProps(profile, tag, ctx);
   return closed(properties);
 }
 

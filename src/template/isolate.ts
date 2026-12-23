@@ -12,7 +12,7 @@ import type { TemplateDiagnostic, TemplateSchema } from "./format.ts";
 import { contractAt, inferInterface } from "./interface.ts";
 import type { Interface } from "./interface.ts";
 import { Projector } from "./project.ts";
-import type { Resolved } from "./projection.ts";
+import type { Resolved } from "./resolve.ts";
 import { ScopeReader, isIsolated, ownerOf, pathOf, prop } from "./scope.ts";
 import type { Contribution, Crossing } from "./scope.ts";
 
@@ -56,7 +56,7 @@ export function isolateRegion(
     scope,
     inner: reader.contributions(region),
     outer: reader.contributions(home),
-    connections: reader.scope(home).connections,
+    connections: reader.carriers(home).connections,
     repeats: copying ? [] : repeats(before, region),
   };
   const unknown = localize.find((path) => !split.inner.some((use) => overlap(use.path, path)));
@@ -74,7 +74,7 @@ export function isolateRegion(
   if (problems.length > 0) throw new TemplateError(problems);
 
   distribute(builder, schema, newId, split);
-  const model = projector.model(home);
+  const model = projector.resolver.model(home);
   const definitions = schema.host.definitions;
   keepContracts(builder, model, inferInterface(split.inner, definitions), region);
   if (copying) return;

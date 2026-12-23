@@ -4,7 +4,6 @@ import {
   ROOT_ID,
   TemplateAuthor,
   TemplateError,
-  createAllocator,
   editsOnlyAnswers,
   previewTemplateImpact,
   projectTemplate,
@@ -12,7 +11,7 @@ import {
 import type { Table, TemplateDiagnostic, TemplateSchema } from "../../src/index.ts";
 import {
   contract,
-  draft,
+  draft as stage,
   ids,
   inputs,
   open,
@@ -37,6 +36,11 @@ function problems(edit: () => unknown): readonly TemplateDiagnostic[] {
   }
   throw new Error("expected a template error");
 }
+
+let steps = 0;
+/** Stage an edit with IDs of its own, so that one test can stage several in a row. */
+const draft: typeof stage = (table, schema, edit, prefix = `x${++steps}-`) =>
+  stage(table, schema, edit, prefix);
 
 /** The region needs `terms.days`, which the paragraph outside also shows. */
 function phrase(): { table: Table; region: string } {
@@ -395,7 +399,7 @@ test("T02 Removing a carrier or a source keeps the answers that remain in use", 
   const { authority, join } = room(twice, contract);
   const alice = join("alice");
   const step = alice.edit((_author, builder) => builder.deleteNode(region));
-  expect(previewTemplateImpact(twice, alice.client.getTable(), contract)).toEqual([
+  expect(previewTemplateImpact(twice, alice.client.optimistic, contract)).toEqual([
     { instance: [copy], change: "unchanged" },
     { instance: [region], change: "removed" },
   ]);
@@ -451,5 +455,3 @@ test("T02 Undo and stale edits respect the border and other people's answers", (
   );
   console.log(save(authority.getTable(), contract));
 });
-
-void createAllocator;

@@ -59,8 +59,14 @@ export function planSemanticAction(
     new Set(steps.map((step) => step.rule)).size !== steps.length
   )
     fail(policy, "rules require unique names in dependency order");
-  const readKey = ({ node, property, objectPath, occurrenceScope }: ActionRead): string =>
-    JSON.stringify([node, property, objectPath, occurrenceScope]);
+  const readKey = ({
+    node,
+    property,
+    objectPath,
+    occurrenceScope,
+    templatePath,
+  }: ActionRead): string =>
+    JSON.stringify([node, property, objectPath, occurrenceScope, templatePath]);
   const captured = new Map(reads.map((read) => [readKey(read), read]));
   let commands = 0;
   const maxEffects = Math.min(checks.maxEffects ?? 1024, 1024);

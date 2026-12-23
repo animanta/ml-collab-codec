@@ -11,7 +11,7 @@ import { answerText, assign, sameValue, scalarText } from "./answers.ts";
 import { TAGS, reject, within } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
 import { projectTemplate } from "./project.ts";
-import type { TemplateInput } from "./projection.ts";
+import type { TemplateInput } from "./resolve.ts";
 import { isolateRegion } from "./isolate.ts";
 import { copyRegion } from "./copy.ts";
 import { isIsolated, ownerOf, pathOf, prop } from "./scope.ts";

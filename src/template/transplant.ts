@@ -7,7 +7,8 @@ import type { JsonObject, JsonValue } from "../core/types.ts";
 import { isJsonArray, isJsonObject } from "../core/types.ts";
 import { TAGS, reject } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
-import type { BoundNode, Resolved } from "./projection.ts";
+import type { BoundNode } from "./project.ts";
+import type { Resolved } from "./resolve.ts";
 import { ownerOf, prop } from "./scope.ts";
 
 type Step = string | number;

@@ -172,7 +172,7 @@ test("Public template types describe inputs, linked uses and diagnostics", () =>
 
 test("A component can supply another node's required property without template tags", () => {
   const text = { type: "string" } as const;
-  const profile = (supplies: { node: string; property: string }) =>
+  const profile = (supplies: { node: string; property: string; tags: string[] }) =>
     defineDocumentSchema({
       id: "supply",
       version: "1",
@@ -191,10 +191,15 @@ test("A component can supply another node's required property without template t
         },
       },
     });
-  expect(() => profile({ node: "of", property: "other" })).toThrow(
+  expect(() => profile({ node: "of", property: "other", tags: ["doc"] })).toThrow(
     "two declared string properties",
   );
-  const schema = profile({ node: "of", property: "name" });
+  expect(() => profile({ node: "of", property: "name", tags: ["none"] })).toThrow("component tags");
+  const other = profile({ node: "of", property: "name", tags: ["source"] });
+  expect(parseDocument('<doc id="d"><source id="s" of="d" name="title" /></doc>', other).ok).toBe(
+    false,
+  );
+  const schema = profile({ node: "of", property: "name", tags: ["doc"] });
   expect(parseDocument('<doc id="d" />', schema).ok).toBe(false);
   expect(parseDocument('<doc id="d"><source id="s" of="d" name="x" /></doc>', schema).ok).toBe(
     false,

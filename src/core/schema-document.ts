@@ -68,22 +68,25 @@ function suppliedAddress(
   raw: unknown,
   props: ComponentSchema["props"],
   path: string,
+  declared: ReadonlySet<string>,
   out: Diagnostic[],
 ): ComponentSchema["suppliesProperty"] {
   if (raw === undefined) return undefined;
-  const { node, property, ...extra } = isRecord(raw) ? raw : {};
+  const { node, property, tags, ...extra } = isRecord(raw) ? raw : {};
   if (
     typeof node === "string" &&
     typeof property === "string" &&
     Object.keys(extra).length === 0 &&
-    [node, property].every((name) => props.properties?.[name]?.type === "string")
+    [node, property].every((name) => props.properties?.[name]?.type === "string") &&
+    Array.isArray(tags) &&
+    tags.every((tag) => typeof tag === "string" && declared.has(tag))
   )
-    return { node, property };
+    return { node, property, tags: tags as string[] };
   out.push(
     diag(
       "invalidSchema",
       `${path}.suppliesProperty`,
-      "suppliesProperty must name two declared string properties: node and property",
+      "suppliesProperty must name two declared string properties and declared component tags",
     ),
   );
   return undefined;
@@ -123,7 +126,7 @@ function component(
         "regionOwner must name a declared string property",
       ),
     );
-  const supplies = suppliedAddress(record["suppliesProperty"], props, path, out);
+  const supplies = suppliedAddress(record["suppliesProperty"], props, path, tags, out);
   return {
     tag,
     identity: identity === "stable" ? "stable" : "none",

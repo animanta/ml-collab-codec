@@ -1087,7 +1087,9 @@ External job execution and fallback policy belong to the host.
 [Template variables](template-variables.md) defines the stored elements and the
 rules for types, answers, connections, property bindings and removal. A
 component may declare `suppliesProperty`. While an instance exists, the node it
-names may omit the property it names, even a required one. Every other
+names may omit the property it names, even a required one, if the declaration
+lists the tag of that node. A provider schema drops such a requirement and
+reports it as a local check, which decoding performs. Every other
 requirement of the host schema stands, and a projection must satisfy the
 unchanged host schema. Missing answers make a projection incomplete, not invalid.
 
@@ -1106,7 +1108,8 @@ names to the existing request metadata. Guarded requests have a separate own
 history group and cannot be packed. The authority checks read authorization and
 captured values against its current accepted state before admitting rebased
 writes. A native rename also guards membership of all affected uses in the resolved
-scope. Pending renames that lack this guard must be replanned. Guards and
+scope. A rename of a template variable guards every element that uses the old or new
+path, or a path containing or inside either. Pending renames that lack this guard must be replanned. Guards and
 provenance participate in the canonical request bytes. Published and stored
 transitions omit captured read values and preserve accepted primitives, whose stable origin ordinals identify
 the corresponding planned rules. Undo and redo continue to use accepted effects

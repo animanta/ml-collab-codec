@@ -8,161 +8,240 @@ that fail. A surviving fault fails this script.
 
 array deletion searches for an equal value instead of using its occurrence index (`src/core/apply.ts`).
 
-Killed by 16 test(s):
+Killed by 18 test(s):
 
-- R30 generated multi-client histories > R30 Minimized counterexamples stay fixed
-- R30 generated multi-client histories > R30 Generated multi-client histories converge under the fixed authority decisions
-- Q03 Property and negative-control quality
-- MR11–MR13 identity-aware diff > MR12 Structural and list diff laws on generated documents
-- MR37 state-machine histories with validators, checkpoints, and joins > MR37 Generated histories converge with coherent intermediate views
 - MR34–MR35 operation-pair inventory and boundary geometries > MR34 Complete ordered-pair inventory over the real primitive kinds
 - MR34–MR35 operation-pair inventory and boundary geometries > MR35 Boundary geometries, both precedences, and independent semantic examples
-- MR36 generated histories are fully classified > MR36 random documents and composite changes: no skipped outcomes
 - R30 generated multi-client histories > R30 Minimized counterexamples stay fixed
 - R30 generated multi-client histories > R30 Generated multi-client histories converge under the fixed authority decisions
-- Q03 Property and negative-control quality
-- MR11–MR13 identity-aware diff > MR12 Structural and list diff laws on generated documents
+- MR36 generated histories are fully classified > MR36 random documents and composite changes: no skipped outcomes
 - MR37 state-machine histories with validators, checkpoints, and joins > MR37 Generated histories converge with coherent intermediate views
+- MR11–MR13 identity-aware diff > MR12 Structural and list diff laws on generated documents
+- Q03 Property and negative-control quality
+- R13 composed own runs transform like their parts > R13 Transforming against a composed run equals transforming against its parts
 - MR34–MR35 operation-pair inventory and boundary geometries > MR34 Complete ordered-pair inventory over the real primitive kinds
 - MR34–MR35 operation-pair inventory and boundary geometries > MR35 Boundary geometries, both precedences, and independent semantic examples
+- R30 generated multi-client histories > R30 Minimized counterexamples stay fixed
+- R30 generated multi-client histories > R30 Generated multi-client histories converge under the fixed authority decisions
 - MR36 generated histories are fully classified > MR36 random documents and composite changes: no skipped outcomes
+- MR37 state-machine histories with validators, checkpoints, and joins > MR37 Generated histories converge with coherent intermediate views
+- MR11–MR13 identity-aware diff > MR12 Structural and list diff laws on generated documents
+- Q03 Property and negative-control quality
+- R13 composed own runs transform like their parts > R13 Transforming against a composed run equals transforming against its parts
 
 ## boundary-affinity
 
 text inserted at a split point moves to the right-hand run (`src/core/transform-text.ts`).
 
-Killed by 14 test(s):
+Killed by 16 test(s):
 
-- R30 generated multi-client histories > R30 Generated multi-client histories converge under the fixed authority decisions
-- R07–R09 rich-text boundaries, insertion ties, and dependent contexts > R07 Rich-text changes crossing structural boundaries
-- MR37 state-machine histories with validators, checkpoints, and joins > MR37 Generated histories converge with coherent intermediate views
 - MR34–MR35 operation-pair inventory and boundary geometries > MR34 Complete ordered-pair inventory over the real primitive kinds
+- R30 generated multi-client histories > R30 Generated multi-client histories converge under the fixed authority decisions
 - MR36 generated histories are fully classified > MR36 random documents and composite changes: no skipped outcomes
 - O12 Inline wrap with text replacement
 - O13 Split boundary affinity
-- R30 generated multi-client histories > R30 Generated multi-client histories converge under the fixed authority decisions
-- R07–R09 rich-text boundaries, insertion ties, and dependent contexts > R07 Rich-text changes crossing structural boundaries
 - MR37 state-machine histories with validators, checkpoints, and joins > MR37 Generated histories converge with coherent intermediate views
+- R07–R09 rich-text boundaries, insertion ties, and dependent contexts > R07 Rich-text changes crossing structural boundaries
+- R13 composed own runs transform like their parts > R13 Transforming against a composed run equals transforming against its parts
 - MR34–MR35 operation-pair inventory and boundary geometries > MR34 Complete ordered-pair inventory over the real primitive kinds
+- R30 generated multi-client histories > R30 Generated multi-client histories converge under the fixed authority decisions
 - MR36 generated histories are fully classified > MR36 random documents and composite changes: no skipped outcomes
 - O12 Inline wrap with text replacement
 - O13 Split boundary affinity
+- MR37 state-machine histories with validators, checkpoints, and joins > MR37 Generated histories converge with coherent intermediate views
+- R07–R09 rich-text boundaries, insertion ties, and dependent contexts > R07 Rich-text changes crossing structural boundaries
+- R13 composed own runs transform like their parts > R13 Transforming against a composed run equals transforming against its parts
 
 ## offset-off-by-one
 
 a gap after a concurrent deletion is mapped one position too far (`src/core/seq.ts`).
 
-Killed by 16 test(s):
+Killed by 34 test(s):
 
-- P05 Composition is not assumed transform-equivalent
+- MR45 causal own undo across dependent text and subtree groups > MR45 Plain/bold/plain typing with the default typing policy
+- MR45 causal own undo across dependent text and subtree groups > MR45 Plain/bold/plain typing with explicit segment groups
+- MR45 causal own undo across dependent text and subtree groups > MR45 Pause and caret-movement boundaries inside a new run and a new span
+- MR45 causal own undo across dependent text and subtree groups > MR45 Insert/delete/replace bursts with Unicode, empty runs and a removed span
+- MR45 causal own undo across dependent text and subtree groups > MR45 Remote edits inside the created run block its undo and are never deleted
+- MR45 causal own undo across dependent text and subtree groups > MR45 Control: separate groups appending to a pre-existing run
+- MR45 causal own undo across dependent text and subtree groups > MR45 Long typing into a new run recovers with no transition cap
+- MR45 causal own undo across dependent text and subtree groups > MR45 Inside a group mergeable edits become one primitive; other kinds stay parts
+- MR34–MR35 operation-pair inventory and boundary geometries > MR34 Complete ordered-pair inventory over the real primitive kinds
 - R30 generated multi-client histories > R30 Generated multi-client histories converge under the fixed authority decisions
-- R07–R09 rich-text boundaries, insertion ties, and dependent contexts > R07 Rich-text changes crossing structural boundaries
+- MR36 generated histories are fully classified > MR36 random documents and composite changes: no skipped outcomes
+- P05 Composition is not assumed transform-equivalent
+- O12 Inline wrap with text replacement
 - MR37 state-machine histories with validators, checkpoints, and joins > MR37 Generated histories converge with coherent intermediate views
 - R23–R26 publication batches and derived state > R24 Reconciliation is published as one consistent update
-- MR34–MR35 operation-pair inventory and boundary geometries > MR34 Complete ordered-pair inventory over the real primitive kinds
-- MR36 generated histories are fully classified > MR36 random documents and composite changes: no skipped outcomes
-- O12 Inline wrap with text replacement
-- P05 Composition is not assumed transform-equivalent
-- R30 generated multi-client histories > R30 Generated multi-client histories converge under the fixed authority decisions
 - R07–R09 rich-text boundaries, insertion ties, and dependent contexts > R07 Rich-text changes crossing structural boundaries
+- R13 composed own runs transform like their parts > R13 Transforming against a composed run equals transforming against its parts
+- MR45 causal own undo across dependent text and subtree groups > MR45 Plain/bold/plain typing with the default typing policy
+- MR45 causal own undo across dependent text and subtree groups > MR45 Plain/bold/plain typing with explicit segment groups
+- MR45 causal own undo across dependent text and subtree groups > MR45 Pause and caret-movement boundaries inside a new run and a new span
+- MR45 causal own undo across dependent text and subtree groups > MR45 Insert/delete/replace bursts with Unicode, empty runs and a removed span
+- MR45 causal own undo across dependent text and subtree groups > MR45 Remote edits inside the created run block its undo and are never deleted
+- MR45 causal own undo across dependent text and subtree groups > MR45 Control: separate groups appending to a pre-existing run
+- MR45 causal own undo across dependent text and subtree groups > MR45 Long typing into a new run recovers with no transition cap
+- MR45 causal own undo across dependent text and subtree groups > MR45 Inside a group mergeable edits become one primitive; other kinds stay parts
+- MR34–MR35 operation-pair inventory and boundary geometries > MR34 Complete ordered-pair inventory over the real primitive kinds
+- R30 generated multi-client histories > R30 Generated multi-client histories converge under the fixed authority decisions
+- MR36 generated histories are fully classified > MR36 random documents and composite changes: no skipped outcomes
+- P05 Composition is not assumed transform-equivalent
+- O12 Inline wrap with text replacement
 - MR37 state-machine histories with validators, checkpoints, and joins > MR37 Generated histories converge with coherent intermediate views
 - R23–R26 publication batches and derived state > R24 Reconciliation is published as one consistent update
-- MR34–MR35 operation-pair inventory and boundary geometries > MR34 Complete ordered-pair inventory over the real primitive kinds
-- MR36 generated histories are fully classified > MR36 random documents and composite changes: no skipped outcomes
-- O12 Inline wrap with text replacement
+- R07–R09 rich-text boundaries, insertion ties, and dependent contexts > R07 Rich-text changes crossing structural boundaries
+- R13 composed own runs transform like their parts > R13 Transforming against a composed run equals transforming against its parts
 
 ## lost-inner-insertion
 
 an insertion inside a concurrently deleted range is dropped (`src/core/transform-text.ts`).
 
-Killed by 14 test(s):
+Killed by 16 test(s):
 
-- R30 generated multi-client histories > R30 Generated multi-client histories converge under the fixed authority decisions
-- R01–R06 occurrence identity and sequence transformation > R03 Concurrent insertions inside deleted original ranges
-- R45–R49 identity, context, placement, and finality > R46 Authored, submitted, working, and accepted forms retain their roles
-- MR37 state-machine histories with validators, checkpoints, and joins > MR37 Generated histories converge with coherent intermediate views
 - MR34–MR35 operation-pair inventory and boundary geometries > MR34 Complete ordered-pair inventory over the real primitive kinds
-- MR36 generated histories are fully classified > MR36 random documents and composite changes: no skipped outcomes
-- O08 Deletion preserves concurrent insertions
 - R30 generated multi-client histories > R30 Generated multi-client histories converge under the fixed authority decisions
-- R01–R06 occurrence identity and sequence transformation > R03 Concurrent insertions inside deleted original ranges
-- R45–R49 identity, context, placement, and finality > R46 Authored, submitted, working, and accepted forms retain their roles
-- MR37 state-machine histories with validators, checkpoints, and joins > MR37 Generated histories converge with coherent intermediate views
-- MR34–MR35 operation-pair inventory and boundary geometries > MR34 Complete ordered-pair inventory over the real primitive kinds
 - MR36 generated histories are fully classified > MR36 random documents and composite changes: no skipped outcomes
+- R01–R06 occurrence identity and sequence transformation > R03 Concurrent insertions inside deleted original ranges
 - O08 Deletion preserves concurrent insertions
+- MR37 state-machine histories with validators, checkpoints, and joins > MR37 Generated histories converge with coherent intermediate views
+- R45–R49 identity, context, placement, and finality > R46 Authored, submitted, working, and accepted forms retain their roles
+- R13 composed own runs transform like their parts > R13 Transforming against a composed run equals transforming against its parts
+- MR34–MR35 operation-pair inventory and boundary geometries > MR34 Complete ordered-pair inventory over the real primitive kinds
+- R30 generated multi-client histories > R30 Generated multi-client histories converge under the fixed authority decisions
+- MR36 generated histories are fully classified > MR36 random documents and composite changes: no skipped outcomes
+- R01–R06 occurrence identity and sequence transformation > R03 Concurrent insertions inside deleted original ranges
+- O08 Deletion preserves concurrent insertions
+- MR37 state-machine histories with validators, checkpoints, and joins > MR37 Generated histories converge with coherent intermediate views
+- R45–R49 identity, context, placement, and finality > R46 Authored, submitted, working, and accepted forms retain their roles
+- R13 composed own runs transform like their parts > R13 Transforming against a composed run equals transforming against its parts
 
 ## stale-inverse-payload
 
 the inverse of a text deletion restores a truncated payload (`src/core/change.ts`).
 
-Killed by 28 test(s):
+Killed by 66 test(s):
 
-- R30 generated multi-client histories > R30 Minimized counterexamples stay fixed
-- R30 generated multi-client histories > R30 Generated multi-client histories converge under the fixed authority decisions
+- MR45 causal own undo across dependent text and subtree groups > MR45 Created text run edited by a later own group undoes and redoes fully
+- MR45 causal own undo across dependent text and subtree groups > MR45 Plain/bold/plain typing with the default typing policy
+- MR45 causal own undo across dependent text and subtree groups > MR45 Plain/bold/plain typing with explicit segment groups
+- MR45 causal own undo across dependent text and subtree groups > MR45 Pause and caret-movement boundaries inside a new run and a new span
+- MR45 causal own undo across dependent text and subtree groups > MR45 New anonymous span: child edits undo before its creation
+- MR45 causal own undo across dependent text and subtree groups > MR45 Insert/delete/replace bursts with Unicode, empty runs and a removed span
+- MR45 causal own undo across dependent text and subtree groups > MR45 Unrelated remote edits survive own causal undo/redo
+- MR45 causal own undo across dependent text and subtree groups > MR45 Remote edits inside the created run block its undo and are never deleted
+- MR45 causal own undo across dependent text and subtree groups > MR45 Control: separate groups appending to a pre-existing run
+- MR45 causal own undo across dependent text and subtree groups > MR45 Long typing into a new run recovers with no transition cap
+- MR45 causal own undo across dependent text and subtree groups > MR45 Inside a group mergeable edits become one primitive; other kinds stay parts
+- MR34–MR35 operation-pair inventory and boundary geometries > MR34 Complete ordered-pair inventory over the real primitive kinds
 - R10–R15 reversible records, composition, and grouping > R10 Every supported effective primitive is reversible
 - R10–R15 reversible records, composition, and grouping > R13 Real sequential composition and its limits
-- MR11–MR13 identity-aware diff > MR12 Structural and list diff laws on generated documents
-- R45–R49 identity, context, placement, and finality > R46 Authored, submitted, working, and accepted forms retain their roles
-- MR37 state-machine histories with validators, checkpoints, and joins > MR37 Generated histories converge with coherent intermediate views
-- R16–R22 collaborative undo/redo and pending intent > R19 Redo follows the actual undo
-- R33 negative controls: operation and protocol faults are detected > R33 Negative controls detect wrong-but-green protocol implementations
-- MR34–MR35 operation-pair inventory and boundary geometries > MR34 Complete ordered-pair inventory over the real primitive kinds
-- R33 negative controls: history, publication, and runtime faults are detected > R33 Negative controls detect wrong-but-green history implementations
-- R35–R40 control, reversible records, checkpoints, and composition policy > R36 Transformed records retain exact reversible payloads
-- R35–R40 control, reversible records, checkpoints, and composition policy > R37 Immediate inversion and backward traversal from a checkpoint
-- MR36 generated histories are fully classified > MR36 random documents and composite changes: no skipped outcomes
 - R30 generated multi-client histories > R30 Minimized counterexamples stay fixed
 - R30 generated multi-client histories > R30 Generated multi-client histories converge under the fixed authority decisions
-- R10–R15 reversible records, composition, and grouping > R10 Every supported effective primitive is reversible
-- R10–R15 reversible records, composition, and grouping > R13 Real sequential composition and its limits
-- MR11–MR13 identity-aware diff > MR12 Structural and list diff laws on generated documents
-- R45–R49 identity, context, placement, and finality > R46 Authored, submitted, working, and accepted forms retain their roles
-- MR37 state-machine histories with validators, checkpoints, and joins > MR37 Generated histories converge with coherent intermediate views
-- R16–R22 collaborative undo/redo and pending intent > R19 Redo follows the actual undo
+- T03 A person who may only fill cannot change shared content
+- MR36 generated histories are fully classified > MR36 random documents and composite changes: no skipped outcomes
 - R33 negative controls: operation and protocol faults are detected > R33 Negative controls detect wrong-but-green protocol implementations
-- MR34–MR35 operation-pair inventory and boundary geometries > MR34 Complete ordered-pair inventory over the real primitive kinds
+- T06 Undo takes back a repair and a conversion and keeps another author's later answer
+- T06 Guards refuse a stale repair, and a distant edit survives an unguarded one
+- MR37 state-machine histories with validators, checkpoints, and joins > MR37 Generated histories converge with coherent intermediate views
 - R33 negative controls: history, publication, and runtime faults are detected > R33 Negative controls detect wrong-but-green history implementations
+- MR11–MR13 identity-aware diff > MR12 Structural and list diff laws on generated documents
+- R16–R22 collaborative undo/redo and pending intent > R19 Redo follows the actual undo
+- R45–R49 identity, context, placement, and finality > R46 Authored, submitted, working, and accepted forms retain their roles
 - R35–R40 control, reversible records, checkpoints, and composition policy > R36 Transformed records retain exact reversible payloads
 - R35–R40 control, reversible records, checkpoints, and composition policy > R37 Immediate inversion and backward traversal from a checkpoint
+- T02 Two uses of a pinned region keep their own answers while its source changes
+- R13 composed own runs transform like their parts > R13 Transforming against a composed run equals transforming against its parts
+- T01 Two templates share one exact owner from saved data and advance separately
+- T02 A pin survives owner edits until the owner's history can no longer recover it
+- T02 Selecting a revision is an authoring step that undo reverses
+- MR45 causal own undo across dependent text and subtree groups > MR45 Created text run edited by a later own group undoes and redoes fully
+- MR45 causal own undo across dependent text and subtree groups > MR45 Plain/bold/plain typing with the default typing policy
+- MR45 causal own undo across dependent text and subtree groups > MR45 Plain/bold/plain typing with explicit segment groups
+- MR45 causal own undo across dependent text and subtree groups > MR45 Pause and caret-movement boundaries inside a new run and a new span
+- MR45 causal own undo across dependent text and subtree groups > MR45 New anonymous span: child edits undo before its creation
+- MR45 causal own undo across dependent text and subtree groups > MR45 Insert/delete/replace bursts with Unicode, empty runs and a removed span
+- MR45 causal own undo across dependent text and subtree groups > MR45 Unrelated remote edits survive own causal undo/redo
+- MR45 causal own undo across dependent text and subtree groups > MR45 Remote edits inside the created run block its undo and are never deleted
+- MR45 causal own undo across dependent text and subtree groups > MR45 Control: separate groups appending to a pre-existing run
+- MR45 causal own undo across dependent text and subtree groups > MR45 Long typing into a new run recovers with no transition cap
+- MR45 causal own undo across dependent text and subtree groups > MR45 Inside a group mergeable edits become one primitive; other kinds stay parts
+- MR34–MR35 operation-pair inventory and boundary geometries > MR34 Complete ordered-pair inventory over the real primitive kinds
+- R10–R15 reversible records, composition, and grouping > R10 Every supported effective primitive is reversible
+- R10–R15 reversible records, composition, and grouping > R13 Real sequential composition and its limits
+- R30 generated multi-client histories > R30 Minimized counterexamples stay fixed
+- R30 generated multi-client histories > R30 Generated multi-client histories converge under the fixed authority decisions
+- T03 A person who may only fill cannot change shared content
 - MR36 generated histories are fully classified > MR36 random documents and composite changes: no skipped outcomes
+- R33 negative controls: operation and protocol faults are detected > R33 Negative controls detect wrong-but-green protocol implementations
+- T06 Undo takes back a repair and a conversion and keeps another author's later answer
+- T06 Guards refuse a stale repair, and a distant edit survives an unguarded one
+- MR37 state-machine histories with validators, checkpoints, and joins > MR37 Generated histories converge with coherent intermediate views
+- R33 negative controls: history, publication, and runtime faults are detected > R33 Negative controls detect wrong-but-green history implementations
+- MR11–MR13 identity-aware diff > MR12 Structural and list diff laws on generated documents
+- R16–R22 collaborative undo/redo and pending intent > R19 Redo follows the actual undo
+- R45–R49 identity, context, placement, and finality > R46 Authored, submitted, working, and accepted forms retain their roles
+- R35–R40 control, reversible records, checkpoints, and composition policy > R36 Transformed records retain exact reversible payloads
+- R35–R40 control, reversible records, checkpoints, and composition policy > R37 Immediate inversion and backward traversal from a checkpoint
+- T02 Two uses of a pinned region keep their own answers while its source changes
+- R13 composed own runs transform like their parts > R13 Transforming against a composed run equals transforming against its parts
+- T01 Two templates share one exact owner from saved data and advance separately
+- T02 A pin survives owner edits until the owner's history can no longer recover it
+- T02 Selecting a revision is an authoring step that undo reverses
 
 ## swallowed-conflict
 
 concurrent writes of different values to one field merge last-writer-wins (`src/core/transform-props.ts`).
 
-Killed by 14 test(s):
+Killed by 16 test(s):
 
-- R30 generated multi-client histories > R30 Generated multi-client histories converge under the fixed authority decisions
-- MR11–MR13 identity-aware diff > MR13 Granular proposals rebase over independent user work; conflicts keep the proposal
-- R16–R22 collaborative undo/redo and pending intent > R18 Conflicting cancellation is explicit and atomic
+- MR46 causal own undo across sequential writes to one shared field > MR46 A collaborator's write between own writes stays protected
 - MR34–MR35 operation-pair inventory and boundary geometries > MR34 Complete ordered-pair inventory over the real primitive kinds
 - MR34–MR35 operation-pair inventory and boundary geometries > MR35 Boundary geometries, both precedences, and independent semantic examples
+- R30 generated multi-client histories > R30 Generated multi-client histories converge under the fixed authority decisions
 - MR36 generated histories are fully classified > MR36 random documents and composite changes: no skipped outcomes
 - O03 Set versus delta conflict
-- R30 generated multi-client histories > R30 Generated multi-client histories converge under the fixed authority decisions
 - MR11–MR13 identity-aware diff > MR13 Granular proposals rebase over independent user work; conflicts keep the proposal
 - R16–R22 collaborative undo/redo and pending intent > R18 Conflicting cancellation is explicit and atomic
+- MR46 causal own undo across sequential writes to one shared field > MR46 A collaborator's write between own writes stays protected
 - MR34–MR35 operation-pair inventory and boundary geometries > MR34 Complete ordered-pair inventory over the real primitive kinds
 - MR34–MR35 operation-pair inventory and boundary geometries > MR35 Boundary geometries, both precedences, and independent semantic examples
+- R30 generated multi-client histories > R30 Generated multi-client histories converge under the fixed authority decisions
 - MR36 generated histories are fully classified > MR36 random documents and composite changes: no skipped outcomes
 - O03 Set versus delta conflict
+- MR11–MR13 identity-aware diff > MR13 Granular proposals rebase over independent user work; conflicts keep the proposal
+- R16–R22 collaborative undo/redo and pending intent > R18 Conflicting cancellation is explicit and atomic
 
 ## reject-all-transform
 
 every concurrent pair is reported as a conflict (`src/core/transform.ts`).
 
-Killed by 142 test(s):
+Killed by 240 test(s):
 
-- R32 history additions preserve restricted-region safety > R32 History additions preserve restricted-region safety
-- P01 Three-client convergence
-- P02 Rejection with dependent pending edits
-- P05 Composition is not assumed transform-equivalent
-- P06 Snapshot replay and undo boundary
-- R30 generated multi-client histories > R30 Generated multi-client histories converge under the fixed authority decisions
-- MR25–MR28 snapshot-based join > MR26 Fresh join at a current nonzero snapshot
-- MR25–MR28 snapshot-based join > MR28 Join keeps addresses and permits contextual edits during catch-up
-- Q03 Property and negative-control quality
+- T04 Only an editor changes a condition, and undoing it keeps a later answer
+- MR29–MR31 history restoration and permissions > MR29 Pre-snapshot own undo/redo with retained handles after pruning
+- MR29–MR31 history restoration and permissions > MR30 Stale session versus a newer snapshot
+- MR29–MR31 history restoration and permissions > MR31 History delivery and permissions
+- MR45 causal own undo across dependent text and subtree groups > MR45 Created text run edited by a later own group undoes and redoes fully
+- MR45 causal own undo across dependent text and subtree groups > MR45 Plain/bold/plain typing with the default typing policy
+- MR45 causal own undo across dependent text and subtree groups > MR45 Plain/bold/plain typing with explicit segment groups
+- MR45 causal own undo across dependent text and subtree groups > MR45 Pause and caret-movement boundaries inside a new run and a new span
+- MR45 causal own undo across dependent text and subtree groups > MR45 New anonymous span: child edits undo before its creation
+- MR45 causal own undo across dependent text and subtree groups > MR45 Insert/delete/replace bursts with Unicode, empty runs and a removed span
+- MR45 causal own undo across dependent text and subtree groups > MR45 Fresh editing after undo clears redo but keeps earlier groups undoable
+- MR45 causal own undo across dependent text and subtree groups > MR45 Unrelated remote edits survive own causal undo/redo
+- MR45 causal own undo across dependent text and subtree groups > MR45 Remote edits inside the created run block its undo and are never deleted
+- MR45 causal own undo across dependent text and subtree groups > MR45 Control: separate groups appending to a pre-existing run
+- MR45 causal own undo across dependent text and subtree groups > MR45 Long typing into a new run recovers with no transition cap
+- MR45 causal own undo across dependent text and subtree groups > MR45 An optional recoveryLimit caps the log; older recovery ends as a conflict
+- MR45 causal own undo across dependent text and subtree groups > MR45 Inside a group mergeable edits become one primitive; other kinds stay parts
+- MR45 causal own undo across dependent text and subtree groups > MR45 Recovery state survives a session export and restore
+- MR46 causal own undo across sequential writes to one shared field > MR46 Sequential own writes to an absent field undo to absence and redo in order
+- MR46 causal own undo across sequential writes to one shared field > MR46 Pre-existing name, description and typed default keep identity and values
+- MR46 causal own undo across sequential writes to one shared field > MR46 Repeated undo/redo cycles and partial redo followed by fresh work
+- MR46 causal own undo across sequential writes to one shared field > MR46 A collaborator's write between own writes stays protected
+- MR34–MR35 operation-pair inventory and boundary geometries > MR34 Complete ordered-pair inventory over the real primitive kinds
+- MR34–MR35 operation-pair inventory and boundary geometries > MR35 Boundary geometries, both precedences, and independent semantic examples
 - R10–R15 reversible records, composition, and grouping > R10 Every supported effective primitive is reversible
 - R10–R15 reversible records, composition, and grouping > R11 Atomic inverse, effective batches, and backwards history
 - R10–R15 reversible records, composition, and grouping > R12 Numeric profile: apply, undo, and arithmetic boundaries
@@ -171,9 +250,19 @@ Killed by 142 test(s):
 - R10–R15 reversible records, composition, and grouping > R15 User grouping is independent of transport batching
 - I03 Base-relative Unicode addresses
 - I04 Reference and replacement boundaries
-- MR11–MR13 identity-aware diff > MR11 Same-ID node type change keeps identity, content, and references
-- MR11–MR13 identity-aware diff > MR13 Granular proposals rebase over independent user work; conflicts keep the proposal
+- R30 generated multi-client histories > R30 Generated multi-client histories converge under the fixed authority decisions
+- T03 A person who may only fill cannot change shared content
+- T03 Undoing a connection keeps the answer that another person gave through it
 - MR32–MR33 checkpoint integrity and retention races > MR33 Retention races and retry boundaries
+- T04 Admission recomputes on a fill and enforces the host's limits on the result
+- MR36 generated histories are fully classified > MR36 random documents and composite changes: no skipped outcomes
+- R32 history additions preserve restricted-region safety > R32 History additions preserve restricted-region safety
+- T01 Two people who first answer one path at once keep a single answer
+- T01 Marking is one undoable step that keeps concurrent wording
+- P01 Three-client convergence
+- P02 Rejection with dependent pending edits
+- P05 Composition is not assumed transform-equivalent
+- P06 Snapshot replay and undo boundary
 - R01–R06 occurrence identity and sequence transformation > R01 Same duplicate occurrence deleted twice
 - R01–R06 occurrence identity and sequence transformation > R01 Same duplicate occurrence deleted twice through three live clients
 - R01–R06 occurrence identity and sequence transformation > R02 Distinct duplicate occurrences and intervening edits
@@ -181,38 +270,6 @@ Killed by 142 test(s):
 - R01–R06 occurrence identity and sequence transformation > R04 Nested array paths and occurrence movement
 - R01–R06 occurrence identity and sequence transformation > R05 Authoritative invariants and correct no-op classification
 - R01–R06 occurrence identity and sequence transformation > R06 Old-value preconditions are not target search
-- R31 retention horizons and explicit recovery > R31 Distinct retention needs and explicit recovery
-- R45–R49 identity, context, placement, and finality > R46 Authored, submitted, working, and accepted forms retain their roles
-- R45–R49 identity, context, placement, and finality > R47 Causal dependencies are not a sorted order of identifiers
-- R45–R49 identity, context, placement, and finality > R48 Same-gap insertion order is independent of admission and delivery
-- R45–R49 identity, context, placement, and finality > R49 Invariant and incompatible-write outcomes remain final
-- R07–R09 rich-text boundaries, insertion ties, and dependent contexts > R07 Rich-text changes crossing structural boundaries
-- R07–R09 rich-text boundaries, insertion ties, and dependent contexts > R08 Concurrent insertion ties remain editable
-- R07–R09 rich-text boundaries, insertion ties, and dependent contexts > R09 Dependent pending contexts are propagated correctly
-- MR39–MR40 asynchronous hosting > MR39 Delayed durable append: no publication before durability, serialized, fenced, deduplicated
-- R50–R54 revisions, deduplication, hosting, profile, and presence > R51 Deduplication survives rejection, holes, pruning, and restart
-- R50–R54 revisions, deduplication, hosting, profile, and presence > R52 One logical authority has a host-independent atomic contract
-- MR37 state-machine histories with validators, checkpoints, and joins > MR37 Generated histories converge with coherent intermediate views
-- R16–R22 collaborative undo/redo and pending intent > R16 Undo a group while preserving remote contributions
-- R16–R22 collaborative undo/redo and pending intent > R17 Target an older own group without erasing later work
-- R16–R22 collaborative undo/redo and pending intent > R19 Redo follows the actual undo
-- R16–R22 collaborative undo/redo and pending intent > R20 Undo respects current constraints and authorization
-- R16–R22 collaborative undo/redo and pending intent > R21 Unsent and in-flight undo are not the same
-- R16–R22 collaborative undo/redo and pending intent > R22 New undo commands versus duplicate delivery
-- R33 negative controls: operation and protocol faults are detected > R33 Negative controls detect wrong-but-green protocol implementations
-- R33 negative controls: operation and protocol faults are detected > R33 Negative controls detect wrong-but-green authority accounting
-- R23–R26 publication batches and derived state > R24 Reconciliation is published as one consistent update
-- MR29–MR31 history restoration and permissions > MR29 Pre-snapshot own undo/redo with retained handles after pruning
-- MR29–MR31 history restoration and permissions > MR30 Stale session versus a newer snapshot
-- MR29–MR31 history restoration and permissions > MR31 History delivery and permissions
-- MR34–MR35 operation-pair inventory and boundary geometries > MR34 Complete ordered-pair inventory over the real primitive kinds
-- MR34–MR35 operation-pair inventory and boundary geometries > MR35 Boundary geometries, both precedences, and independent semantic examples
-- R33 negative controls: history, publication, and runtime faults are detected > R33 Negative controls detect wrong-but-green history implementations
-- R35–R40 control, reversible records, checkpoints, and composition policy > R35 Selected forward-control state machine
-- R35–R40 control, reversible records, checkpoints, and composition policy > R36 Transformed records retain exact reversible payloads
-- R35–R40 control, reversible records, checkpoints, and composition policy > R38 Retained undo/redo survives checkpoint truncation and restart
-- R35–R40 control, reversible records, checkpoints, and composition policy > R40 Composition policy differs by application, not OT rules
-- MR36 generated histories are fully classified > MR36 random documents and composite changes: no skipped outcomes
 - O01 Additive numeric concurrency
 - O02 Delta delivery is deduplicated
 - O06 Already removed is satisfied
@@ -224,16 +281,87 @@ Killed by 142 test(s):
 - O16 Free agent edit over concurrent work
 - O18 Effective equality and scalar conflicts
 - O19 Merge and range relocation with text edit
-- R27–R29 anchors, affinity, and base-aware proposals > R29 Boundary affinity and proposal freshness
-- R32 history additions preserve restricted-region safety > R32 History additions preserve restricted-region safety
-- P01 Three-client convergence
-- P02 Rejection with dependent pending edits
-- P05 Composition is not assumed transform-equivalent
-- P06 Snapshot replay and undo boundary
-- R30 generated multi-client histories > R30 Generated multi-client histories converge under the fixed authority decisions
+- R50–R54 revisions, deduplication, hosting, profile, and presence > R51 Deduplication survives rejection, holes, pruning, and restart
+- R50–R54 revisions, deduplication, hosting, profile, and presence > R52 One logical authority has a host-independent atomic contract
+- R33 negative controls: operation and protocol faults are detected > R33 Negative controls detect wrong-but-green protocol implementations
+- R33 negative controls: operation and protocol faults are detected > R33 Negative controls detect wrong-but-green authority accounting
+- R31 retention horizons and explicit recovery > R31 Distinct retention needs and explicit recovery
+- T06 Undo takes back a repair and a conversion and keeps another author's later answer
+- T06 Guards refuse a stale repair, and a distant edit survives an unguarded one
+- MR37 state-machine histories with validators, checkpoints, and joins > MR37 Generated histories converge with coherent intermediate views
+- T04 Reordering items that look alike moves them by identity
+- T04 Undoing an item removes only that person's change
+- T05 Accepting repeated lines is one undoable step that guards the lines it read
+- T04 A new item or place makes a pending rename of a field stale
+- T02 Removing a carrier or a source keeps the answers that remain in use
+- T02 Undo and stale edits respect the border and other people's answers
+- MR39–MR40 asynchronous hosting > MR39 Delayed durable append: no publication before durability, serialized, fenced, deduplicated
+- R33 negative controls: history, publication, and runtime faults are detected > R33 Negative controls detect wrong-but-green history implementations
+- T04 Two people who select different alternatives at once cannot both succeed
+- T04 Two people select different optional rows at the same time
+- T04 A maximum settles the undecided alternatives and refuses one more
+- T04 A person who may only fill can select but not change the choice
+- R23–R26 publication batches and derived state > R24 Reconciliation is published as one consistent update
+- R23–R26 publication batches and derived state > R26 Observers queue undo, redo, and resync until delivery ends
+- MR11–MR13 identity-aware diff > MR11 Same-ID node type change keeps identity, content, and references
+- MR11–MR13 identity-aware diff > MR13 Granular proposals rebase over independent user work; conflicts keep the proposal
+- T05 T06 Converting an unanswered phrase keeps its connection, so filling updates both uses
+- T06 Guards refuse a stale conversion, and without them an edited value moves along
 - MR25–MR28 snapshot-based join > MR26 Fresh join at a current nonzero snapshot
 - MR25–MR28 snapshot-based join > MR28 Join keeps addresses and permits contextual edits during catch-up
+- R07–R09 rich-text boundaries, insertion ties, and dependent contexts > R07 Rich-text changes crossing structural boundaries
+- R07–R09 rich-text boundaries, insertion ties, and dependent contexts > R08 Concurrent insertion ties remain editable
+- R07–R09 rich-text boundaries, insertion ties, and dependent contexts > R09 Dependent pending contexts are propagated correctly
+- R07 One wrapper spans sibling text runs and undo preserves a concurrent insertion
+- R16–R22 collaborative undo/redo and pending intent > R16 Undo a group while preserving remote contributions
+- R16–R22 collaborative undo/redo and pending intent > R17 Target an older own group without erasing later work
+- R16–R22 collaborative undo/redo and pending intent > R17 Preview targeted undo without publishing or allocating
+- R16–R22 collaborative undo/redo and pending intent > R19 Redo follows the actual undo
+- R16–R22 collaborative undo/redo and pending intent > R20 Undo respects current constraints and authorization
+- R16–R22 collaborative undo/redo and pending intent > R21 Unsent and in-flight undo are not the same
+- R16–R22 collaborative undo/redo and pending intent > R22 New undo commands versus duplicate delivery
 - Q03 Property and negative-control quality
+- T01 A concurrent new use makes a rename stale, and undo restores the old name
+- T06 A repair across branches is guarded, revalidated and undone without losing other work
+- R45–R49 identity, context, placement, and finality > R46 Authored, submitted, working, and accepted forms retain their roles
+- R45–R49 identity, context, placement, and finality > R47 Causal dependencies are not a sorted order of identifiers
+- R45–R49 identity, context, placement, and finality > R48 Same-gap insertion order is independent of admission and delivery
+- R45–R49 identity, context, placement, and finality > R49 Invariant and incompatible-write outcomes remain final
+- R27–R29 anchors, affinity, and base-aware proposals > R29 Boundary affinity and proposal freshness
+- R29 Scoped proposal review detects changed, deleted, and unavailable reads
+- C22 A rename composes with an edit of a sibling member, not with one of the same
+- R35–R40 control, reversible records, checkpoints, and composition policy > R35 Selected forward-control state machine
+- R35–R40 control, reversible records, checkpoints, and composition policy > R36 Transformed records retain exact reversible payloads
+- R35–R40 control, reversible records, checkpoints, and composition policy > R38 Retained undo/redo survives checkpoint truncation and restart
+- R35–R40 control, reversible records, checkpoints, and composition policy > R40 Composition policy differs by application, not OT rules
+- T02 Only selecting a revision changes pinned content, and fillers cannot do that
+- T02 Creating a use is one undo step, also after its only old revision was dropped
+- T02 Existing content converts into a use of a region from another document
+- T02 Selecting a revision is an authoring step that undo reverses
+- T04 Only an editor changes a condition, and undoing it keeps a later answer
+- MR29–MR31 history restoration and permissions > MR29 Pre-snapshot own undo/redo with retained handles after pruning
+- MR29–MR31 history restoration and permissions > MR30 Stale session versus a newer snapshot
+- MR29–MR31 history restoration and permissions > MR31 History delivery and permissions
+- MR45 causal own undo across dependent text and subtree groups > MR45 Created text run edited by a later own group undoes and redoes fully
+- MR45 causal own undo across dependent text and subtree groups > MR45 Plain/bold/plain typing with the default typing policy
+- MR45 causal own undo across dependent text and subtree groups > MR45 Plain/bold/plain typing with explicit segment groups
+- MR45 causal own undo across dependent text and subtree groups > MR45 Pause and caret-movement boundaries inside a new run and a new span
+- MR45 causal own undo across dependent text and subtree groups > MR45 New anonymous span: child edits undo before its creation
+- MR45 causal own undo across dependent text and subtree groups > MR45 Insert/delete/replace bursts with Unicode, empty runs and a removed span
+- MR45 causal own undo across dependent text and subtree groups > MR45 Fresh editing after undo clears redo but keeps earlier groups undoable
+- MR45 causal own undo across dependent text and subtree groups > MR45 Unrelated remote edits survive own causal undo/redo
+- MR45 causal own undo across dependent text and subtree groups > MR45 Remote edits inside the created run block its undo and are never deleted
+- MR45 causal own undo across dependent text and subtree groups > MR45 Control: separate groups appending to a pre-existing run
+- MR45 causal own undo across dependent text and subtree groups > MR45 Long typing into a new run recovers with no transition cap
+- MR45 causal own undo across dependent text and subtree groups > MR45 An optional recoveryLimit caps the log; older recovery ends as a conflict
+- MR45 causal own undo across dependent text and subtree groups > MR45 Inside a group mergeable edits become one primitive; other kinds stay parts
+- MR45 causal own undo across dependent text and subtree groups > MR45 Recovery state survives a session export and restore
+- MR46 causal own undo across sequential writes to one shared field > MR46 Sequential own writes to an absent field undo to absence and redo in order
+- MR46 causal own undo across sequential writes to one shared field > MR46 Pre-existing name, description and typed default keep identity and values
+- MR46 causal own undo across sequential writes to one shared field > MR46 Repeated undo/redo cycles and partial redo followed by fresh work
+- MR46 causal own undo across sequential writes to one shared field > MR46 A collaborator's write between own writes stays protected
+- MR34–MR35 operation-pair inventory and boundary geometries > MR34 Complete ordered-pair inventory over the real primitive kinds
+- MR34–MR35 operation-pair inventory and boundary geometries > MR35 Boundary geometries, both precedences, and independent semantic examples
 - R10–R15 reversible records, composition, and grouping > R10 Every supported effective primitive is reversible
 - R10–R15 reversible records, composition, and grouping > R11 Atomic inverse, effective batches, and backwards history
 - R10–R15 reversible records, composition, and grouping > R12 Numeric profile: apply, undo, and arithmetic boundaries
@@ -242,9 +370,19 @@ Killed by 142 test(s):
 - R10–R15 reversible records, composition, and grouping > R15 User grouping is independent of transport batching
 - I03 Base-relative Unicode addresses
 - I04 Reference and replacement boundaries
-- MR11–MR13 identity-aware diff > MR11 Same-ID node type change keeps identity, content, and references
-- MR11–MR13 identity-aware diff > MR13 Granular proposals rebase over independent user work; conflicts keep the proposal
+- R30 generated multi-client histories > R30 Generated multi-client histories converge under the fixed authority decisions
+- T03 A person who may only fill cannot change shared content
+- T03 Undoing a connection keeps the answer that another person gave through it
 - MR32–MR33 checkpoint integrity and retention races > MR33 Retention races and retry boundaries
+- T04 Admission recomputes on a fill and enforces the host's limits on the result
+- MR36 generated histories are fully classified > MR36 random documents and composite changes: no skipped outcomes
+- R32 history additions preserve restricted-region safety > R32 History additions preserve restricted-region safety
+- T01 Two people who first answer one path at once keep a single answer
+- T01 Marking is one undoable step that keeps concurrent wording
+- P01 Three-client convergence
+- P02 Rejection with dependent pending edits
+- P05 Composition is not assumed transform-equivalent
+- P06 Snapshot replay and undo boundary
 - R01–R06 occurrence identity and sequence transformation > R01 Same duplicate occurrence deleted twice
 - R01–R06 occurrence identity and sequence transformation > R01 Same duplicate occurrence deleted twice through three live clients
 - R01–R06 occurrence identity and sequence transformation > R02 Distinct duplicate occurrences and intervening edits
@@ -252,38 +390,6 @@ Killed by 142 test(s):
 - R01–R06 occurrence identity and sequence transformation > R04 Nested array paths and occurrence movement
 - R01–R06 occurrence identity and sequence transformation > R05 Authoritative invariants and correct no-op classification
 - R01–R06 occurrence identity and sequence transformation > R06 Old-value preconditions are not target search
-- R31 retention horizons and explicit recovery > R31 Distinct retention needs and explicit recovery
-- R45–R49 identity, context, placement, and finality > R46 Authored, submitted, working, and accepted forms retain their roles
-- R45–R49 identity, context, placement, and finality > R47 Causal dependencies are not a sorted order of identifiers
-- R45–R49 identity, context, placement, and finality > R48 Same-gap insertion order is independent of admission and delivery
-- R45–R49 identity, context, placement, and finality > R49 Invariant and incompatible-write outcomes remain final
-- R07–R09 rich-text boundaries, insertion ties, and dependent contexts > R07 Rich-text changes crossing structural boundaries
-- R07–R09 rich-text boundaries, insertion ties, and dependent contexts > R08 Concurrent insertion ties remain editable
-- R07–R09 rich-text boundaries, insertion ties, and dependent contexts > R09 Dependent pending contexts are propagated correctly
-- MR39–MR40 asynchronous hosting > MR39 Delayed durable append: no publication before durability, serialized, fenced, deduplicated
-- R50–R54 revisions, deduplication, hosting, profile, and presence > R51 Deduplication survives rejection, holes, pruning, and restart
-- R50–R54 revisions, deduplication, hosting, profile, and presence > R52 One logical authority has a host-independent atomic contract
-- MR37 state-machine histories with validators, checkpoints, and joins > MR37 Generated histories converge with coherent intermediate views
-- R16–R22 collaborative undo/redo and pending intent > R16 Undo a group while preserving remote contributions
-- R16–R22 collaborative undo/redo and pending intent > R17 Target an older own group without erasing later work
-- R16–R22 collaborative undo/redo and pending intent > R19 Redo follows the actual undo
-- R16–R22 collaborative undo/redo and pending intent > R20 Undo respects current constraints and authorization
-- R16–R22 collaborative undo/redo and pending intent > R21 Unsent and in-flight undo are not the same
-- R16–R22 collaborative undo/redo and pending intent > R22 New undo commands versus duplicate delivery
-- R33 negative controls: operation and protocol faults are detected > R33 Negative controls detect wrong-but-green protocol implementations
-- R33 negative controls: operation and protocol faults are detected > R33 Negative controls detect wrong-but-green authority accounting
-- R23–R26 publication batches and derived state > R24 Reconciliation is published as one consistent update
-- MR29–MR31 history restoration and permissions > MR29 Pre-snapshot own undo/redo with retained handles after pruning
-- MR29–MR31 history restoration and permissions > MR30 Stale session versus a newer snapshot
-- MR29–MR31 history restoration and permissions > MR31 History delivery and permissions
-- MR34–MR35 operation-pair inventory and boundary geometries > MR34 Complete ordered-pair inventory over the real primitive kinds
-- MR34–MR35 operation-pair inventory and boundary geometries > MR35 Boundary geometries, both precedences, and independent semantic examples
-- R33 negative controls: history, publication, and runtime faults are detected > R33 Negative controls detect wrong-but-green history implementations
-- R35–R40 control, reversible records, checkpoints, and composition policy > R35 Selected forward-control state machine
-- R35–R40 control, reversible records, checkpoints, and composition policy > R36 Transformed records retain exact reversible payloads
-- R35–R40 control, reversible records, checkpoints, and composition policy > R38 Retained undo/redo survives checkpoint truncation and restart
-- R35–R40 control, reversible records, checkpoints, and composition policy > R40 Composition policy differs by application, not OT rules
-- MR36 generated histories are fully classified > MR36 random documents and composite changes: no skipped outcomes
 - O01 Additive numeric concurrency
 - O02 Delta delivery is deduplicated
 - O06 Already removed is satisfied
@@ -295,44 +401,102 @@ Killed by 142 test(s):
 - O16 Free agent edit over concurrent work
 - O18 Effective equality and scalar conflicts
 - O19 Merge and range relocation with text edit
+- R50–R54 revisions, deduplication, hosting, profile, and presence > R51 Deduplication survives rejection, holes, pruning, and restart
+- R50–R54 revisions, deduplication, hosting, profile, and presence > R52 One logical authority has a host-independent atomic contract
+- R33 negative controls: operation and protocol faults are detected > R33 Negative controls detect wrong-but-green protocol implementations
+- R33 negative controls: operation and protocol faults are detected > R33 Negative controls detect wrong-but-green authority accounting
+- R31 retention horizons and explicit recovery > R31 Distinct retention needs and explicit recovery
+- T06 Undo takes back a repair and a conversion and keeps another author's later answer
+- T06 Guards refuse a stale repair, and a distant edit survives an unguarded one
+- MR37 state-machine histories with validators, checkpoints, and joins > MR37 Generated histories converge with coherent intermediate views
+- T04 Reordering items that look alike moves them by identity
+- T04 Undoing an item removes only that person's change
+- T05 Accepting repeated lines is one undoable step that guards the lines it read
+- T04 A new item or place makes a pending rename of a field stale
+- T02 Removing a carrier or a source keeps the answers that remain in use
+- T02 Undo and stale edits respect the border and other people's answers
+- MR39–MR40 asynchronous hosting > MR39 Delayed durable append: no publication before durability, serialized, fenced, deduplicated
+- R33 negative controls: history, publication, and runtime faults are detected > R33 Negative controls detect wrong-but-green history implementations
+- T04 Two people who select different alternatives at once cannot both succeed
+- T04 Two people select different optional rows at the same time
+- T04 A maximum settles the undecided alternatives and refuses one more
+- T04 A person who may only fill can select but not change the choice
+- R23–R26 publication batches and derived state > R24 Reconciliation is published as one consistent update
+- R23–R26 publication batches and derived state > R26 Observers queue undo, redo, and resync until delivery ends
+- MR11–MR13 identity-aware diff > MR11 Same-ID node type change keeps identity, content, and references
+- MR11–MR13 identity-aware diff > MR13 Granular proposals rebase over independent user work; conflicts keep the proposal
+- T05 T06 Converting an unanswered phrase keeps its connection, so filling updates both uses
+- T06 Guards refuse a stale conversion, and without them an edited value moves along
+- MR25–MR28 snapshot-based join > MR26 Fresh join at a current nonzero snapshot
+- MR25–MR28 snapshot-based join > MR28 Join keeps addresses and permits contextual edits during catch-up
+- R07–R09 rich-text boundaries, insertion ties, and dependent contexts > R07 Rich-text changes crossing structural boundaries
+- R07–R09 rich-text boundaries, insertion ties, and dependent contexts > R08 Concurrent insertion ties remain editable
+- R07–R09 rich-text boundaries, insertion ties, and dependent contexts > R09 Dependent pending contexts are propagated correctly
+- R07 One wrapper spans sibling text runs and undo preserves a concurrent insertion
+- R16–R22 collaborative undo/redo and pending intent > R16 Undo a group while preserving remote contributions
+- R16–R22 collaborative undo/redo and pending intent > R17 Target an older own group without erasing later work
+- R16–R22 collaborative undo/redo and pending intent > R17 Preview targeted undo without publishing or allocating
+- R16–R22 collaborative undo/redo and pending intent > R19 Redo follows the actual undo
+- R16–R22 collaborative undo/redo and pending intent > R20 Undo respects current constraints and authorization
+- R16–R22 collaborative undo/redo and pending intent > R21 Unsent and in-flight undo are not the same
+- R16–R22 collaborative undo/redo and pending intent > R22 New undo commands versus duplicate delivery
+- Q03 Property and negative-control quality
+- T01 A concurrent new use makes a rename stale, and undo restores the old name
+- T06 A repair across branches is guarded, revalidated and undone without losing other work
+- R45–R49 identity, context, placement, and finality > R46 Authored, submitted, working, and accepted forms retain their roles
+- R45–R49 identity, context, placement, and finality > R47 Causal dependencies are not a sorted order of identifiers
+- R45–R49 identity, context, placement, and finality > R48 Same-gap insertion order is independent of admission and delivery
+- R45–R49 identity, context, placement, and finality > R49 Invariant and incompatible-write outcomes remain final
 - R27–R29 anchors, affinity, and base-aware proposals > R29 Boundary affinity and proposal freshness
+- R29 Scoped proposal review detects changed, deleted, and unavailable reads
+- C22 A rename composes with an edit of a sibling member, not with one of the same
+- R35–R40 control, reversible records, checkpoints, and composition policy > R35 Selected forward-control state machine
+- R35–R40 control, reversible records, checkpoints, and composition policy > R36 Transformed records retain exact reversible payloads
+- R35–R40 control, reversible records, checkpoints, and composition policy > R38 Retained undo/redo survives checkpoint truncation and restart
+- R35–R40 control, reversible records, checkpoints, and composition policy > R40 Composition policy differs by application, not OT rules
+- T02 Only selecting a revision changes pinned content, and fillers cannot do that
+- T02 Creating a use is one undo step, also after its only old revision was dropped
+- T02 Existing content converts into a use of a region from another document
+- T02 Selecting a revision is an authoring step that undo reverses
 
 ## duplicate-delta
 
 a retried request is decided again instead of returning its receipt (`src/core/authority.ts`).
 
-Killed by 30 test(s):
+Killed by 32 test(s):
 
-- P03 Conflicting duplicate identity
-- Q03 Property and negative-control quality
 - R10–R15 reversible records, composition, and grouping > R12 Numeric profile: apply, undo, and arithmetic boundaries
 - R10–R15 reversible records, composition, and grouping > R14 Coalescing stops at the sent-request boundary
 - MR32–MR33 checkpoint integrity and retention races > MR33 Retention races and retry boundaries
+- P03 Conflicting duplicate identity
 - R01–R06 occurrence identity and sequence transformation > R01 Same duplicate occurrence deleted twice
-- R31 retention horizons and explicit recovery > R31 Distinct retention needs and explicit recovery
-- R45–R49 identity, context, placement, and finality > R49 Invariant and incompatible-write outcomes remain final
-- MR39–MR40 asynchronous hosting > MR39 Delayed durable append: no publication before durability, serialized, fenced, deduplicated
+- O02 Delta delivery is deduplicated
 - R50–R54 revisions, deduplication, hosting, profile, and presence > R51 Deduplication survives rejection, holes, pruning, and restart
 - R50–R54 revisions, deduplication, hosting, profile, and presence > R52 One logical authority has a host-independent atomic contract
-- R16–R22 collaborative undo/redo and pending intent > R22 New undo commands versus duplicate delivery
 - R33 negative controls: operation and protocol faults are detected > R33 Negative controls detect wrong-but-green authority accounting
-- R35–R40 control, reversible records, checkpoints, and composition policy > R39 Checkpoint cut, failure, and deduplication
-- O02 Delta delivery is deduplicated
-- P03 Conflicting duplicate identity
+- R31 retention horizons and explicit recovery > R31 Distinct retention needs and explicit recovery
+- MR39–MR40 asynchronous hosting > MR39 Delayed durable append: no publication before durability, serialized, fenced, deduplicated
+- MR39 Hosted transition observer errors never change durable decisions
+- R16–R22 collaborative undo/redo and pending intent > R22 New undo commands versus duplicate delivery
 - Q03 Property and negative-control quality
+- R45–R49 identity, context, placement, and finality > R49 Invariant and incompatible-write outcomes remain final
+- R35–R40 control, reversible records, checkpoints, and composition policy > R39 Checkpoint cut, failure, and deduplication
 - R10–R15 reversible records, composition, and grouping > R12 Numeric profile: apply, undo, and arithmetic boundaries
 - R10–R15 reversible records, composition, and grouping > R14 Coalescing stops at the sent-request boundary
 - MR32–MR33 checkpoint integrity and retention races > MR33 Retention races and retry boundaries
+- P03 Conflicting duplicate identity
 - R01–R06 occurrence identity and sequence transformation > R01 Same duplicate occurrence deleted twice
-- R31 retention horizons and explicit recovery > R31 Distinct retention needs and explicit recovery
-- R45–R49 identity, context, placement, and finality > R49 Invariant and incompatible-write outcomes remain final
-- MR39–MR40 asynchronous hosting > MR39 Delayed durable append: no publication before durability, serialized, fenced, deduplicated
+- O02 Delta delivery is deduplicated
 - R50–R54 revisions, deduplication, hosting, profile, and presence > R51 Deduplication survives rejection, holes, pruning, and restart
 - R50–R54 revisions, deduplication, hosting, profile, and presence > R52 One logical authority has a host-independent atomic contract
-- R16–R22 collaborative undo/redo and pending intent > R22 New undo commands versus duplicate delivery
 - R33 negative controls: operation and protocol faults are detected > R33 Negative controls detect wrong-but-green authority accounting
+- R31 retention horizons and explicit recovery > R31 Distinct retention needs and explicit recovery
+- MR39–MR40 asynchronous hosting > MR39 Delayed durable append: no publication before durability, serialized, fenced, deduplicated
+- MR39 Hosted transition observer errors never change durable decisions
+- R16–R22 collaborative undo/redo and pending intent > R22 New undo commands versus duplicate delivery
+- Q03 Property and negative-control quality
+- R45–R49 identity, context, placement, and finality > R49 Invariant and incompatible-write outcomes remain final
 - R35–R40 control, reversible records, checkpoints, and composition policy > R39 Checkpoint cut, failure, and deduplication
-- O02 Delta delivery is deduplicated
 
 ## failure-swallowing
 
@@ -340,22 +504,22 @@ a candidate that fails to apply is admitted as a no-op (`src/core/authority-eval
 
 Killed by 16 test(s):
 
-- P02 Rejection with dependent pending edits
-- P03 Conflicting duplicate identity
 - R10–R15 reversible records, composition, and grouping > R12 Numeric profile: apply, undo, and arithmetic boundaries
 - MR32–MR33 checkpoint integrity and retention races > MR33 Retention races and retry boundaries
-- R01–R06 occurrence identity and sequence transformation > R06 Old-value preconditions are not target search
-- R45–R49 identity, context, placement, and finality > R47 Causal dependencies are not a sorted order of identifiers
-- R35–R40 control, reversible records, checkpoints, and composition policy > R36 Transformed records retain exact reversible payloads
-- O11 Concurrent moves cannot create a cycle
 - P02 Rejection with dependent pending edits
 - P03 Conflicting duplicate identity
-- R10–R15 reversible records, composition, and grouping > R12 Numeric profile: apply, undo, and arithmetic boundaries
-- MR32–MR33 checkpoint integrity and retention races > MR33 Retention races and retry boundaries
 - R01–R06 occurrence identity and sequence transformation > R06 Old-value preconditions are not target search
+- O11 Concurrent moves cannot create a cycle
 - R45–R49 identity, context, placement, and finality > R47 Causal dependencies are not a sorted order of identifiers
 - R35–R40 control, reversible records, checkpoints, and composition policy > R36 Transformed records retain exact reversible payloads
+- R10–R15 reversible records, composition, and grouping > R12 Numeric profile: apply, undo, and arithmetic boundaries
+- MR32–MR33 checkpoint integrity and retention races > MR33 Retention races and retry boundaries
+- P02 Rejection with dependent pending edits
+- P03 Conflicting duplicate identity
+- R01–R06 occurrence identity and sequence transformation > R06 Old-value preconditions are not target search
 - O11 Concurrent moves cannot create a cycle
+- R45–R49 identity, context, placement, and finality > R47 Causal dependencies are not a sorted order of identifiers
+- R35–R40 control, reversible records, checkpoints, and composition policy > R36 Transformed records retain exact reversible payloads
 
 ## wrong-checkpoint-cut
 
@@ -370,17 +534,23 @@ Killed by 2 test(s):
 
 a decision is installed before its durable append (`src/core/host.ts`).
 
-Killed by 12 test(s):
+Killed by 18 test(s):
 
+- R50–R54 revisions, deduplication, hosting, profile, and presence > R52 One logical authority has a host-independent atomic contract
 - MR39–MR40 asynchronous hosting > MR39 Delayed durable append: no publication before durability, serialized, fenced, deduplicated
 - MR39–MR40 asynchronous hosting > MR40 Async checkpoint cut, interruption, and ownership
-- R50–R54 revisions, deduplication, hosting, profile, and presence > R52 One logical authority has a host-independent atomic contract
+- MR39 Hosted transition observer errors never change durable decisions
+- MR40 Checkpoint publication reports the restart-safe retention horizon
+- MR39 A hosted reload reports a retained transition gap before later updates
 - R33 negative controls: history, publication, and runtime faults are detected > R33 Negative controls detect wrong-but-green history implementations
 - R35–R40 control, reversible records, checkpoints, and composition policy > R38 Retained undo/redo survives checkpoint truncation and restart
 - R35–R40 control, reversible records, checkpoints, and composition policy > R39 Checkpoint cut, failure, and deduplication
+- R50–R54 revisions, deduplication, hosting, profile, and presence > R52 One logical authority has a host-independent atomic contract
 - MR39–MR40 asynchronous hosting > MR39 Delayed durable append: no publication before durability, serialized, fenced, deduplicated
 - MR39–MR40 asynchronous hosting > MR40 Async checkpoint cut, interruption, and ownership
-- R50–R54 revisions, deduplication, hosting, profile, and presence > R52 One logical authority has a host-independent atomic contract
+- MR39 Hosted transition observer errors never change durable decisions
+- MR40 Checkpoint publication reports the restart-safe retention horizon
+- MR39 A hosted reload reports a retained transition gap before later updates
 - R33 negative controls: history, publication, and runtime faults are detected > R33 Negative controls detect wrong-but-green history implementations
 - R35–R40 control, reversible records, checkpoints, and composition policy > R38 Retained undo/redo survives checkpoint truncation and restart
 - R35–R40 control, reversible records, checkpoints, and composition policy > R39 Checkpoint cut, failure, and deduplication
@@ -400,27 +570,29 @@ the first transition after the snapshot is skipped during join (`src/core/join.t
 
 Killed by 6 test(s):
 
-- MR25–MR28 snapshot-based join > MR27 Stored snapshot plus nonempty tail and a live race
 - MR29–MR31 history restoration and permissions > MR29 Pre-snapshot own undo/redo with retained handles after pruning
 - MR29–MR31 history restoration and permissions > MR30 Stale session versus a newer snapshot
 - MR25–MR28 snapshot-based join > MR27 Stored snapshot plus nonempty tail and a live race
 - MR29–MR31 history restoration and permissions > MR29 Pre-snapshot own undo/redo with retained handles after pruning
 - MR29–MR31 history restoration and permissions > MR30 Stale session versus a newer snapshot
+- MR25–MR28 snapshot-based join > MR27 Stored snapshot plus nonempty tail and a live race
 
 ## lost-history-on-restart
 
 exported sessions drop their undo groups (`src/core/client-session.ts`).
 
-Killed by 10 test(s):
+Killed by 12 test(s):
 
 - MR29–MR31 history restoration and permissions > MR29 Pre-snapshot own undo/redo with retained handles after pruning
 - MR29–MR31 history restoration and permissions > MR30 Stale session versus a newer snapshot
 - MR29–MR31 history restoration and permissions > MR31 History delivery and permissions
+- MR45 causal own undo across dependent text and subtree groups > MR45 Recovery state survives a session export and restore
 - R33 negative controls: history, publication, and runtime faults are detected > R33 Negative controls detect wrong-but-green history implementations
 - R35–R40 control, reversible records, checkpoints, and composition policy > R38 Retained undo/redo survives checkpoint truncation and restart
 - MR29–MR31 history restoration and permissions > MR29 Pre-snapshot own undo/redo with retained handles after pruning
 - MR29–MR31 history restoration and permissions > MR30 Stale session versus a newer snapshot
 - MR29–MR31 history restoration and permissions > MR31 History delivery and permissions
+- MR45 causal own undo across dependent text and subtree groups > MR45 Recovery state survives a session export and restore
 - R33 negative controls: history, publication, and runtime faults are detected > R33 Negative controls detect wrong-but-green history implementations
 - R35–R40 control, reversible records, checkpoints, and composition policy > R38 Retained undo/redo survives checkpoint truncation and restart
 
@@ -428,25 +600,31 @@ Killed by 10 test(s):
 
 final-candidate validation ignores the rows the changes touched (`src/core/invariants.ts`).
 
-Killed by 20 test(s):
+Killed by 26 test(s):
 
-- R01–R06 occurrence identity and sequence transformation > R05 Authoritative invariants and correct no-op classification
-- R45–R49 identity, context, placement, and finality > R49 Invariant and incompatible-write outcomes remain final
-- R50–R54 revisions, deduplication, hosting, profile, and presence > R51 Deduplication survives rejection, holes, pruning, and restart
-- R16–R22 collaborative undo/redo and pending intent > R20 Undo respects current constraints and authorization
-- R33 negative controls: operation and protocol faults are detected > R33 Negative controls detect wrong-but-green authority accounting
 - MR01–MR07 schema contract, validation, and bounded input > MR03 Entry-point equivalence and final-candidate validation
 - MR01–MR07 schema contract, validation, and bounded input > MR06 References and global constraints in the final state
+- T01 Only an explicit binding lets a required property stay empty
+- R01–R06 occurrence identity and sequence transformation > R05 Authoritative invariants and correct no-op classification
 - O04 Minimum collection, A first
 - O05 Minimum collection, B first
 - O15 Invalid final batch is atomic
-- R01–R06 occurrence identity and sequence transformation > R05 Authoritative invariants and correct no-op classification
-- R45–R49 identity, context, placement, and finality > R49 Invariant and incompatible-write outcomes remain final
 - R50–R54 revisions, deduplication, hosting, profile, and presence > R51 Deduplication survives rejection, holes, pruning, and restart
-- R16–R22 collaborative undo/redo and pending intent > R20 Undo respects current constraints and authorization
 - R33 negative controls: operation and protocol faults are detected > R33 Negative controls detect wrong-but-green authority accounting
+- R16–R22 collaborative undo/redo and pending intent > R20 Undo respects current constraints and authorization
+- T01 Quick admission agrees with a complete projection after random edits
+- R45–R49 identity, context, placement, and finality > R49 Invariant and incompatible-write outcomes remain final
+- T04 Admission agrees with a complete projection after random collection edits
 - MR01–MR07 schema contract, validation, and bounded input > MR03 Entry-point equivalence and final-candidate validation
 - MR01–MR07 schema contract, validation, and bounded input > MR06 References and global constraints in the final state
+- T01 Only an explicit binding lets a required property stay empty
+- R01–R06 occurrence identity and sequence transformation > R05 Authoritative invariants and correct no-op classification
 - O04 Minimum collection, A first
 - O05 Minimum collection, B first
 - O15 Invalid final batch is atomic
+- R50–R54 revisions, deduplication, hosting, profile, and presence > R51 Deduplication survives rejection, holes, pruning, and restart
+- R33 negative controls: operation and protocol faults are detected > R33 Negative controls detect wrong-but-green authority accounting
+- R16–R22 collaborative undo/redo and pending intent > R20 Undo respects current constraints and authorization
+- T01 Quick admission agrees with a complete projection after random edits
+- R45–R49 identity, context, placement, and finality > R49 Invariant and incompatible-write outcomes remain final
+- T04 Admission agrees with a complete projection after random collection edits

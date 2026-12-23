@@ -162,6 +162,8 @@ pass that draft as `table` of the definition and match again. Keep the tool's
 - When the words after a text value are missing, its end is a guess. The first eight possible
   ends and the end of the content are tried.
 - Properties that name or refer to elements are reported and not changed.
+- Where no place shows the stored order of a missing row, the row follows the order of the place
+  that names it.
 - A row without the field that decides the order is added at the end. If the value supplied for it
   belongs elsewhere, the check afterwards reports the order as a conflict.
 - A missing table is added without rows. The next repair adds them.
@@ -173,4 +175,5 @@ pass that draft as `table` of the definition and match again. Keep the tool's
   stands for all items.
 - Where the last part of a template is optional, only the repair that covers the most content is
   returned.
-- Tables of 1,000 rows exceed the default limits. Raise `maxSteps` or search a smaller range.
+- Repairing a table of 1,000 rows exceeds the default limit, although an exact match does not. `exhausted`
+  says so. Raise `maxSteps` or search a smaller range.

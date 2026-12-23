@@ -13,6 +13,9 @@
 | `bun run bench:templates`         | work and time of template matching and repair → `reports/template-search.md`                                                      |
 | `PROBE_LIVE=1 bun run probe:live` | opt-in live provider probes (needs credentials; prints status lines only)                                                         |
 
+`node tests/fixtures/template-workflows.mjs` runs the integrated template scenarios on a prose format
+and a format of childless rows, after `bun run build`. Add a scenario name, such as `repairs`, to run one.
+
 Seed budgets are per suite (`PROPERTY_BUDGET_ALGEBRA`, `PROPERTY_BUDGET_HISTORY`,
 `PROPERTY_BUDGET_SCHEMA`, or the shared `PROPERTY_BUDGET`; `PROPERTY_SEED_START`,
 `PROPERTY_STEPS`); a configured budget only raises a suite's default. Minimized

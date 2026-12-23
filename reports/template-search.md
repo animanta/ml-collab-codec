@@ -5,18 +5,18 @@ Default limits: 100,000 steps for a match and 300,000 for repairs.
 
 | Document                                    | Results | Outcome      | Candidates |  Steps | Time in ms |
 | ------------------------------------------- | ------: | ------------ | ---------: | -----: | ---------: |
-| 10 services, exact match                    |       1 | proposed     |          1 |    519 |       27.5 |
-| 10 services, one wrong word                 |       1 | wording      |          7 |   4278 |       76.0 |
-| 10 services, one row missing                |       1 | missing      |          5 |   3569 |       41.5 |
-| 100 services, exact match                   |       1 | proposed     |          1 |  14199 |       43.1 |
-| 100 services, one wrong word                |       1 | wording      |          7 |  62598 |      669.7 |
-| 100 services, one row missing               |       1 | missing      |          5 |  65309 |      583.9 |
-| 1000 services, exact match                  |       1 | limit: steps |          1 | 100000 |      428.9 |
-| 1000 services, one wrong word               |       1 | limit: steps |          1 | 300000 |      850.4 |
-| 1000 services, one row missing              |       0 | limit: steps |          1 | 300000 |      579.8 |
-| 20 services with one name, exact match      |       1 | ambiguous    |          1 |   1970 |        7.2 |
-| Approval missing after 20 other paragraphs  |       1 | missing      |          2 |    325 |        7.0 |
-| Approval missing after 500 other paragraphs |       1 | missing      |          2 |   2725 |       38.3 |
+| 10 services, exact match                    |       1 | proposed     |          1 |    439 |       11.5 |
+| 10 services, one wrong word                 |       1 | wording      |          7 |   4148 |       46.9 |
+| 10 services, one row missing                |       1 | missing      |          5 |   3363 |       37.4 |
+| 100 services, exact match                   |       1 | proposed     |          1 |   4399 |       24.2 |
+| 100 services, one wrong word                |       1 | wording      |          7 |  43298 |      335.2 |
+| 100 services, one row missing               |       1 | missing      |          5 |  36303 |      277.2 |
+| 1000 services, exact match                  |       1 | proposed     |          1 |  44899 |      260.6 |
+| 1000 services, one wrong word               |       1 | limit: steps |          5 | 300000 |     2731.1 |
+| 1000 services, one row missing              |       1 | limit: steps |          5 | 300000 |     2559.8 |
+| 20 services with one name, exact match      |       1 | ambiguous    |          1 |   1990 |        4.9 |
+| Approval missing after 20 other paragraphs  |       1 | missing      |          2 |    325 |        8.2 |
+| Approval missing after 500 other paragraphs |       1 | missing      |          2 |   2725 |       28.9 |
 
 `Outcome` is the state of the collection for a match, the steps of the first repair, or the limit
 that stopped the search. `Candidates` are complete explanations that were compared with every

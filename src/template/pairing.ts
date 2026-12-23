@@ -1,17 +1,18 @@
 import { readPath } from "./paths.ts";
-import { canonicalJson } from "../core/change-codec.ts";
 import type { JsonObject, JsonValue } from "../core/types.ts";
 import { Assignment } from "./assignment.ts";
 import { compareKeys, orderKey } from "./collection.ts";
 import type { OrderKey } from "./collection.ts";
 import { sameScope } from "./match-groups.ts";
 import type { Group, Run, Values } from "./match-groups.ts";
-import { existingItem } from "./existing.ts";
+import { FeatureIndex, agreement, featuresOf } from "./features.ts";
+import type { Features } from "./features.ts";
 import type { ItemEvidence } from "./match-types.ts";
 import type { Budget } from "./match-state.ts";
 import { pathOf } from "./rows.ts";
 import { computed } from "./rules.ts";
 import type { Input } from "./rules.ts";
+import { mergeOrders } from "./stored-order.ts";
 
 /** One shown item and why it belongs to the item it is listed under. */
 export interface Member {
@@ -33,41 +34,6 @@ export interface Pairing {
   readonly unsorted: readonly { readonly item: number; readonly field: string }[];
   /** The order in which the template would show all items in one place, when it is known. */
   readonly order: (run: Run) => readonly number[] | undefined;
-}
-
-interface Feature {
-  readonly evidence: ItemEvidence;
-  readonly text: string;
-}
-
-type Features = ReadonlyMap<string, Feature>;
-
-/** Everything that can tell a shown item from others: the existing item behind it and its fields. */
-function featuresOf(group: Group, values: Values): Features {
-  const out = new Map<string, Feature>();
-  const existing = existingItem(group);
-  if (existing !== undefined)
-    out.set("item", { evidence: { kind: "identity" }, text: existing.item });
-  const known = values.of(group);
-  for (const { path, role, value: own } of group.taken) {
-    const value: JsonValue | undefined = own === undefined ? undefined : readPath(known, path);
-    if (value === undefined) continue;
-    const kind = role === true || out.get(path)?.evidence.kind === "key" ? "key" : "value";
-    out.set(path, { evidence: { kind, path, value }, text: canonicalJson(value) });
-  }
-  return out;
-}
-
-/** What two shown items have in common, or undefined when they cannot be the same item. */
-function agreement(a: Features, b: Features): ItemEvidence[] | undefined {
-  const shared: ItemEvidence[] = [];
-  for (const [name, { text, evidence }] of a) {
-    const other = b.get(name);
-    if (other === undefined) continue;
-    if (other.text !== text) return undefined;
-    shared.push(evidence);
-  }
-  return shared;
 }
 
 export interface PairingOptions {
@@ -93,7 +59,7 @@ interface Open {
 
 /** Finds which shown items are the same item. Reasons are kept, and so is every doubt. */
 class Pairer {
-  private readonly items: Item[];
+  private items: Item[];
   private readonly reference: Run;
   private problem: string | undefined;
 
@@ -131,7 +97,10 @@ class Pairer {
     }
     if (this.options.inOrder && this.problem === undefined)
       this.open.forEach((place) => this.assume(place));
-    if (this.problem === undefined) this.checkOrder();
+    if (this.problem === undefined) {
+      this.arrange();
+      this.checkOrder();
+    }
     return {
       items: this.items.map(({ members }) => members),
       unpaired: this.open.flatMap(({ run, left }) =>
@@ -156,7 +125,8 @@ class Pairer {
       this.problem ??= `one place shows ${this.items.length} items and another ${run.items.length}`;
     if (place.left.size === 0) return false;
     const positions = [...place.left.keys()];
-    const candidates = positions.map((position) => this.candidates(place, position));
+    const index = new FeatureIndex(this.items.map(({ features }) => features));
+    const candidates = positions.map((position) => this.candidates(place, position, index));
     place.left = new Map(positions.map((position, at) => [position, candidates[at] ?? []]));
     const assignment = new Assignment(candidates, this.options.budget);
     const complete = possible && assignment.complete();
@@ -165,11 +135,13 @@ class Pairer {
     if (!complete && !this.reference.partial)
       this.problem ??= "the places do not show the same items";
     const rest = new Map(place.left);
+    const claims = new Map<number, number>();
+    for (const item of candidates.flat()) claims.set(item, (claims.get(item) ?? 0) + 1);
     for (const [at, position] of positions.entries()) {
       const list = candidates[at] ?? [];
       const [only] = list;
-      const alone = candidates.filter((other) => other.includes(only ?? -1)).length === 1;
-      const certain = complete ? assignment.isCertain(at) : list.length === 1 && alone;
+      const alone = list.length === 1 && claims.get(only ?? -1) === 1;
+      const certain = complete ? assignment.isCertain(at) : alone;
       const item = complete ? assignment.items[at] : only;
       if (!certain || item === undefined) continue;
       this.join(place, position, item, list.length > 1 ? [{ kind: "only" }] : []);
@@ -180,16 +152,19 @@ class Pairer {
     return settled && this.open.some(({ left }) => left.size > 0);
   }
 
-  private candidates({ run, features }: Open, position: number): number[] {
-    const own = features[position] ?? new Map<string, Feature>();
-    this.options.budget.steps -= this.items.length;
+  private candidates({ run, features }: Open, position: number, index: FeatureIndex): number[] {
+    const own = features[position] ?? new Map<string, never>();
+    const near = index.near(own);
+    this.options.budget.steps -= near.length + 1;
     if (this.options.budget.steps <= 0) return [];
-    return this.items.flatMap((item, index) =>
-      item.members.every((member) => member.run !== run) &&
-      agreement(item.features, own) !== undefined
-        ? [index]
-        : [],
-    );
+    return near.filter((at) => {
+      const item = this.items[at];
+      return (
+        item !== undefined &&
+        item.members.every((member) => member.run !== run) &&
+        agreement(item.features, own) !== undefined
+      );
+    });
   }
 
   private join(
@@ -262,26 +237,57 @@ class Pairer {
     if (pairs.every(({ length }) => length > 0)) place.left = new Map();
   }
 
+  /** The items that a place shows, in its order, or undefined while some are not paired. */
+  private shown(run: Run): number[] | undefined {
+    const at = new Map(
+      this.items.flatMap(({ members }, index) =>
+        members.map(({ group }): [Group, number] => [group, index]),
+      ),
+    );
+    const list = run.items.flatMap((group) => at.get(group) ?? []);
+    return list.length === run.items.length ? list : undefined;
+  }
+
+  /**
+   * Find the order in which the collection stores the items. A place without an order of its own
+   * shows it, perhaps for some items only. An ordered place shows it among items that it ranks alike.
+   */
+  private arrange(): void {
+    const chains = this.runs.flatMap((run): number[][] => {
+      const shown = this.shown(run);
+      if (shown === undefined) return [];
+      if (!isOrdered(run)) return [isReversed(run) ? shown.reverse() : shown];
+      const keys = this.keys(run);
+      if (keys === undefined) return [];
+      return shown.flatMap((item, index) => {
+        const previous = shown[index - 1];
+        const [a, b] = [keys[previous ?? -1], keys[item]];
+        const alike = a !== undefined && b !== undefined && compareKeys(a, b, false) === 0;
+        return alike && previous !== undefined ? [[previous, item]] : [];
+      });
+    });
+    const order = mergeOrders(this.items.length, chains);
+    if (order === undefined) return;
+    this.items = order.flatMap((index) => this.items[index] ?? []);
+    const moved = new Map(order.map((item, index) => [item, index]));
+    for (const place of this.open)
+      place.left = new Map(
+        [...place.left].map(([position, candidates]) => [
+          position,
+          candidates.flatMap((item) => moved.get(item) ?? []).sort((a, b) => a - b),
+        ]),
+      );
+  }
+
   /** Pairs can be certain although the template would show the items in another order. */
   private checkOrder(): void {
-    const stored = !isOrdered(this.reference);
     for (const run of this.runs) {
-      const actual = run.items.map((group) =>
-        this.items.findIndex(({ members }) => members.some((member) => member.group === group)),
-      );
-      if (actual.includes(-1)) continue;
-      const keys = isOrdered(run) ? this.keys(run) : [];
-      const expected = this.expected(run)?.filter((item) => actual.includes(item));
-      if (keys === undefined || expected === undefined) continue;
-      // Without a place in stored order, equal keys can have been stored either way.
-      const fits =
-        stored || !isOrdered(run)
-          ? actual.every((item, index) => item === expected[index])
-          : actual.every((item, index) => {
-              const [a, b] = [keys[actual[index - 1] ?? -1], keys[item]];
-              return a === undefined || b === undefined || compareKeys(a, b, isReversed(run)) <= 0;
-            });
-      if (fits) continue;
+      const actual = this.shown(run);
+      if (actual === undefined || (isOrdered(run) && this.keys(run) === undefined)) continue;
+      const present = new Set(actual);
+      const expected = this.expected(run)?.filter((item) => present.has(item));
+      if (expected === undefined || actual.every((item, index) => item === expected[index]))
+        continue;
       this.problem = `${run.unit.site} shows the items in another order than the template gives them`;
       return;
     }

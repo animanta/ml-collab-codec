@@ -132,7 +132,8 @@ again with `inOrder: ["services"]`.
 
 Places that show different rows, or show them in an order that the template would not give,
 are a conflict. A repetition whose content is optional may leave items out. For those items its
-condition counts as not met.
+condition counts as not met. A place without `orderBy` shows the stored order even if it leaves items
+out, and a place with `orderBy` shows it among equal values. `items` follows both.
 
 ## Link a match
 

@@ -6,7 +6,7 @@ import { overlaps } from "./computed.ts";
 import type { TemplateExpression } from "./expression.ts";
 import { TAGS, reject } from "./format.ts";
 import { scopeOwner } from "./isolation.ts";
-import { projectTemplate } from "./project.ts";
+import { projectTemplate } from "./projection.ts";
 import { pathOf } from "./rows.ts";
 import { ScopeReader } from "./scope.ts";
 

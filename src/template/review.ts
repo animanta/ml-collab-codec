@@ -5,7 +5,7 @@ import type { Table } from "../core/table.ts";
 import { TAGS, isTemplateTag } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
 import type { OwnerReads } from "./owners.ts";
-import { projectTemplate } from "./project.ts";
+import { projectTemplate } from "./projection.ts";
 import { isIsolated } from "./isolation.ts";
 import type { TemplateScope } from "./project.ts";
 
@@ -71,6 +71,7 @@ export function editsOnlyAnswers(changes: readonly Change[], current: Table): bo
     if (row?.tag !== TAGS.use && !isIsolated(row)) return false;
     for (let id = parentOf(owner); id !== undefined; id = parentOf(id)) {
       const around = current.get(id);
+      if (around?.tag === TAGS.pin) return false;
       if (around?.tag === TAGS.region && (!isIsolated(around) || repeated.has(id))) return false;
     }
     return true;

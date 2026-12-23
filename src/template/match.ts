@@ -17,7 +17,7 @@ import { Matcher } from "./matcher.ts";
 import type { Budget, Extent, Failure } from "./matcher.ts";
 import { Pattern } from "./pattern.ts";
 import { Places } from "./places.ts";
-import { evaluateTemplate } from "./project.ts";
+import { evaluateTemplate } from "./projection.ts";
 import { SequenceReader } from "./sequence.ts";
 import type { Sequence } from "./units.ts";
 import { isEdge, pieceAt } from "./text-edges.ts";

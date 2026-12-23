@@ -127,6 +127,7 @@ export class SequenceReader {
       case TAGS.connection:
       case TAGS.owner:
       case TAGS.computed:
+      case TAGS.pin:
         return;
       case TAGS.choice:
         return this.walk(row, context, draft);

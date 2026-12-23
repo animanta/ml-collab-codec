@@ -251,7 +251,7 @@ export type { CompositionPath } from "./composition/identity.ts";
 
 export { defineTemplateSchema, TemplateError } from "./template/format.ts";
 export type { TemplateDiagnostic, TemplateSchema } from "./template/format.ts";
-export { projectTemplate } from "./template/project.ts";
+export { projectTemplate } from "./template/projection.ts";
 export type { TemplateProjection, TemplateScope } from "./template/project.ts";
 export { matchTemplates } from "./template/match.ts";
 export type {
@@ -300,3 +300,12 @@ export type {
 } from "./template/owners.ts";
 export { readOwner, tableAtRevision } from "./template/owner-read.ts";
 export { OwnerAuthor } from "./template/owner-author.ts";
+export { listPins, resolveStructures } from "./template/pins.ts";
+export type {
+  StructureLookup,
+  StructureRead,
+  StructureReads,
+  TemplatePin,
+} from "./template/pins.ts";
+export { readStructure } from "./template/pin-read.ts";
+export { PinAuthor } from "./template/pin-author.ts";

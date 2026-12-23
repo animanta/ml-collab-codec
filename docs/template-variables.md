@@ -46,6 +46,7 @@ after `bun run build`.
 | `templateChoice`     | Holds regions as alternatives, each named by its `option`. See [choices](template-choices.md).                                                                           |
 | `templateComputed`   | Derives the input at `path` from other inputs. See [computed values](template-choices.md#compute-a-value).                                                               |
 | `templateOwner`      | Takes the input `path` from another document at an exact revision. See [shared values](shared-values.md).                                                                |
+| `templatePin`        | Holds a region of another document at an exact revision, without answers. See [pinned regions](pinned-regions.md).                                                       |
 
 An answer uses one carrier: child text for a string, child nodes for content,
 `value` for a number or boolean, and `data` for an array or object.

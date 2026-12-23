@@ -71,6 +71,8 @@ export class ScopeReader {
         );
       if (row.tag === TAGS.owner && row.parentId !== ROOT_ID && parent !== TAGS.use)
         reject(row.id, "an owner belongs to the document root or a linked use");
+      if (row.tag === TAGS.pin && row.parentId !== ROOT_ID && !isIsolated(holder))
+        reject(row.id, "a pinned region belongs to the document root or an isolated region");
       if (row.tag === TAGS.binding && row.parentId !== ROOT_ID && parent !== TAGS.region)
         reject(row.id, "a binding belongs to the document root or a region");
       if (row.tag === TAGS.use) this.regionOf(row);
@@ -180,7 +182,7 @@ export class ScopeReader {
       if (row.tag === TAGS.variable) variables.push(row);
       else if (row.tag === TAGS.use) uses.push(row);
       else if (isIsolated(row)) isolated.push(row);
-      else {
+      else if (row.tag !== TAGS.pin) {
         const address = publicId(row);
         if (address !== undefined) elements.add(address);
         if (row.tag === TAGS.choice) choices.push(row);

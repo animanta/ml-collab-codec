@@ -7,6 +7,7 @@ import { isJsonObject } from "../core/types.ts";
 import { scalarText } from "./answers.ts";
 import { Transplant } from "./transplant.ts";
 import { overlaps } from "./computed.ts";
+import { collectPins } from "./pin-move.ts";
 import { TAGS, TemplateError, reject, within } from "./format.ts";
 import type { TemplateDiagnostic, TemplateSchema } from "./format.ts";
 import { inferInterface } from "./interface.ts";
@@ -51,6 +52,7 @@ export function isolateRegion(
 
   collectBindings(builder, before, region);
   builder.set(region, "isolated", true);
+  collectPins(builder, schema, newId, region);
   const reader = new ScopeReader(builder.current(), schema.host);
   const split: Split = {
     region,
@@ -110,7 +112,7 @@ interface Split {
 }
 
 /** A binding may be stored anywhere in its scope. Isolation needs it beside its element. */
-function collectBindings(builder: ChangeBuilder, table: Table, region: string): void {
+export function collectBindings(builder: ChangeBuilder, table: Table, region: string): void {
   const inside = (id: string): boolean => {
     for (let row = table.get(id); row !== undefined; row = table.get(row.parentId ?? ""))
       if (row.id === region) return true;

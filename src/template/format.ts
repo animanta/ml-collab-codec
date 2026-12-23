@@ -20,6 +20,7 @@ export const TAGS = {
   owner: "templateOwner",
   choice: "templateChoice",
   computed: "templateComputed",
+  pin: "templatePin",
 } as const;
 
 const tags = new Set<string>(Object.values(TAGS));
@@ -116,6 +117,18 @@ const components: Record<string, ComponentDefinition> = {
     "revision",
     "field",
   ]),
+  // Holds one region of another document as it was at the pinned revision, without answers.
+  [TAGS.pin]: element(
+    {
+      document: text,
+      epoch: text,
+      revision: reference.revision,
+      node: text,
+      digest: text,
+    },
+    ["document", "epoch", "revision", "node", "digest"],
+    { mode: "element", allowedTags: [TAGS.region] },
+  ),
 };
 
 export interface TemplateSchema {
@@ -140,7 +153,9 @@ export function defineTemplateSchema(definition: DocumentSchemaDefinition): Temp
     const tags = [
       ...allowedTags,
       ...added,
-      ...(tag === definition.rootTag ? [TAGS.answer, TAGS.binding, TAGS.owner, TAGS.computed] : []),
+      ...(tag === definition.rootTag
+        ? [TAGS.answer, TAGS.binding, TAGS.owner, TAGS.computed, TAGS.pin]
+        : []),
     ];
     return [tag, { ...component, content: { mode, allowedTags: tags } }] as const;
   });

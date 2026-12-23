@@ -15,8 +15,9 @@ import { TAGS, TemplateError, contractProblem, reject, within } from "./format.t
 import type { TemplateSchema } from "./format.ts";
 import { alternatives, optionPath } from "./choice.ts";
 import { contractAt } from "./interface.ts";
-import { evaluateTemplate } from "./project.ts";
+import { evaluateTemplate } from "./projection.ts";
 import type { Resolver } from "./resolve.ts";
+import { pinsAround } from "./pins.ts";
 import { pathOf } from "./rows.ts";
 import { isIsolated } from "./isolation.ts";
 
@@ -250,6 +251,8 @@ export function planTemplateRename(
   }
   if (region !== ROOT_ID && !isIsolated(table.get(region)))
     reject(region, "only an isolated region has paths of its own", from);
+  if (pinsAround(table, region).length > 0)
+    reject(region, "a pinned region keeps the paths of its source", from);
   const renamer = new Renamer(table, evaluateTemplate(table, schema).resolver, from, newName);
   renamer.run(region);
   const to = [...segments(from).slice(0, -1), newName].join(".");

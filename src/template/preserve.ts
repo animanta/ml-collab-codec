@@ -6,7 +6,7 @@ import { sameValue, scalarText } from "./answers.ts";
 import { TAGS, TemplateError, reject } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
 import { readRoles } from "./match-properties.ts";
-import { evaluateTemplate } from "./project.ts";
+import { evaluateTemplate } from "./projection.ts";
 import type { TemplateScope } from "./project.ts";
 import { isIsolated } from "./isolation.ts";
 import type { OwnerReads } from "./owners.ts";

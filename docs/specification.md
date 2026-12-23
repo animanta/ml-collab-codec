@@ -1129,6 +1129,14 @@ refuses an edit that makes one cross. Isolating reports every crossing and
 copies a shared answer only for the paths its author names. A copy receives
 fresh IDs and domain keys, keeps partial answers and needs no other document.
 
+### Pinned regions
+
+[Pinned regions](pinned-regions.md) store one region of another document at an exact revision.
+The stored content includes contracts, defaults and constants, and never an answer of the source.
+Linked uses in the referring document own the answers. The content opens without its source and
+changes only when an author selects another revision for a use. Admission refuses pinned
+content that differs from its digest.
+
 ### Shared owners
 
 [Shared values](shared-values.md) defines the pinned reference and the link to an

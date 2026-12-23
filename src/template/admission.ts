@@ -10,7 +10,7 @@ import { sameValue, scalarText } from "./answers.ts";
 import { readPath } from "../composition/native.ts";
 import { TAGS, TemplateError, isTemplateTag } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
-import { evaluateTemplate } from "./project.ts";
+import { evaluateTemplate } from "./projection.ts";
 import type { Resolver } from "./resolve.ts";
 import type { Resolved } from "./resolved.ts";
 import { pathOf, prop } from "./rows.ts";

@@ -9,7 +9,7 @@ import type { TemplateExpression } from "./expression.ts";
 import { TAGS, reject, within } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
 import type { OwnerReads } from "./owners.ts";
-import { projectTemplate } from "./project.ts";
+import { projectTemplate } from "./projection.ts";
 import type { TemplateInput } from "./resolved.ts";
 import { computeValueAt, createChoice, refuseComputed } from "./author-derive.ts";
 import type { ChoiceUse, TemplateAlternative } from "./author-derive.ts";

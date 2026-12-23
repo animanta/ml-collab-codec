@@ -8,7 +8,7 @@ import { TAGS, TemplateError, reject } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
 import { referenceKey, referenceOf } from "./owners.ts";
 import type { OwnerRead, OwnerReads, PinnedReference } from "./owners.ts";
-import { projectTemplate } from "./project.ts";
+import { projectTemplate } from "./projection.ts";
 import { pathOf } from "./rows.ts";
 
 /**

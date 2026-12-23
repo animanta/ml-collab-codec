@@ -102,3 +102,19 @@ export function describe({ units }: Sequence, at: number, limit = units.length):
     .map(String)
     .join("")}"`;
 }
+
+/** A variable or linked use that shows part of a range, or contains the position. */
+export function lockAt(sequence: Sequence, from: number, to: number): string | undefined {
+  const before = pieceAt(sequence, from - 1);
+  if (from === to) {
+    const after = pieceAt(sequence, from);
+    return from > 0 && before?.atomic === true && before.row === after?.row
+      ? (before.link?.site ?? before.row)
+      : undefined;
+  }
+  for (let unit = from; unit < to; unit += 1) {
+    const piece = pieceAt(sequence, unit);
+    if (piece?.atomic === true) return piece.link?.site ?? piece.row;
+  }
+  return undefined;
+}

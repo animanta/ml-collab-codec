@@ -1121,6 +1121,12 @@ early stop from an absent match. A recovered value stays a proposal until a sepa
 conversion is accepted. A conversion must leave visible content, references, existing
 answers and constraints unchanged, or it is refused.
 
+[Repairs](template-repair.md) cover content that almost fits. A repair lists its visible changes
+as separate steps next to the proposed values and connections. An author accepts all, some or
+none of them. The same place is then checked again. A repair keeps every existing
+answer, constraint and reference and creates no link. A step that cannot keep them names the
+elements in its way. A value that the content does not supply comes from the author.
+
 ### Isolated regions
 
 [Isolated regions](template-regions.md) own their answers. No binding, linked

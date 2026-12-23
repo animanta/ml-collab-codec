@@ -269,6 +269,8 @@ export type {
   TemplateMatches,
   TemplateMismatch,
 } from "./template/match-types.ts";
+export { proposeRepairs, repairMatch } from "./template/repair.ts";
+export type * from "./template/repair-types.ts";
 export { copyMatch, linkMatch } from "./template/link.ts";
 export type { ConvertedMatch } from "./template/link.ts";
 export { expandUse } from "./template/expand.ts";

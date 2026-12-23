@@ -24,7 +24,7 @@ import type { ScopeReader } from "./scope.ts";
 import type { Link, Sequence } from "./units.ts";
 
 /** The names a key can have, innermost repetition first. */
-function names({ key, within: uses }: KeyPair["source"]): string[] {
+export function keyNames({ key, within: uses }: KeyPair["source"]): string[] {
   return uses.map((_, depth) => [...uses.slice(0, uses.length - depth), key].join("/")).concat(key);
 }
 
@@ -34,14 +34,14 @@ export function brokenKey(pairs: readonly KeyPair[]): (KeyPair & { message: stri
   const own = new Set<string>();
   for (const { role, template, source } of pairs) {
     if (role !== "definition") continue;
-    const target = names(source)[0] ?? source.key;
-    renamed.set(names(template)[0] ?? template.key, target);
+    const target = keyNames(source)[0] ?? source.key;
+    renamed.set(keyNames(template)[0] ?? template.key, target);
     own.add(target);
   }
   for (const pair of pairs) {
     if (pair.role !== "reference") continue;
-    const inner = names(pair.template).find((name) => renamed.has(name));
-    const target = names(pair.source);
+    const inner = keyNames(pair.template).find((name) => renamed.has(name));
+    const target = keyNames(pair.source);
     const fits =
       inner === undefined
         ? pair.template.key === pair.source.key && !target.some((name) => own.has(name))
@@ -53,7 +53,7 @@ export function brokenKey(pairs: readonly KeyPair[]): (KeyPair & { message: stri
 }
 
 /** Shown content without identities, for comparison and for direct use by a tool. */
-function shown({ units }: Sequence, from = 0, to = units.length): ContentItem[] {
+export function shown({ units }: Sequence, from = 0, to = units.length): ContentItem[] {
   return joinText(
     units.slice(from, to).flatMap((unit): ContentItem[] => {
       if (typeof unit === "string") return [unit];
@@ -61,7 +61,8 @@ function shown({ units }: Sequence, from = 0, to = units.length): ContentItem[] 
         return unit.link.answered
           ? []
           : [{ tag: TAGS.variable, props: { path: unit.link.path }, content: [] }];
-      if (unit.kind === "hole") return [];
+      if (unit.kind === "hole")
+        return [{ tag: TAGS.variable, props: { path: unit.path }, content: [] }];
       if (unit.kind === "pending") return [{ tag: TAGS.region, props: {}, content: [] }];
       const props: Record<string, JsonValue> = { ...unit.props };
       for (const [name, { value }] of unit.bound) if (value !== undefined) props[name] = value;

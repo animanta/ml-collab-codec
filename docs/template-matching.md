@@ -144,8 +144,8 @@ evidence.
 - One exact template is compared at a time. Alternatives and repeated units, including a
   condition inside a template, follow in
   [#87](https://github.com/animanta/ml-collab-codec/issues/87). Such a template is refused.
-- The first difference ends a comparison. Proposed repairs follow in
-  [#86](https://github.com/animanta/ml-collab-codec/issues/86).
+- The first difference ends a comparison. [Repairs](template-repair.md) look further and propose
+  the changes that would make content fit.
 - A linked use cannot cross the border of an isolated region. Copy the match instead.
 - Two adjacent text variables are not divided inside a word.
 - Guards accept at most 1024 reads. `contentReads` returns one for each child list and

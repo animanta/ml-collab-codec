@@ -30,6 +30,23 @@ class Renaming {
 }
 
 /**
+ * Check that an edit of visible content keeps what the document already means: every existing
+ * input has the same answer and constraints, and nothing loses its use.
+ */
+export function assertMeaning(
+  before: Table,
+  after: Table,
+  schema: TemplateSchema,
+  site: string,
+  owners?: OwnerReads,
+): void {
+  const old = evaluateTemplate(before, schema, owners);
+  const next = evaluateTemplate(after, schema, owners);
+  compareInputs(old, next, site);
+  compareContracts(before, after, old, next);
+}
+
+/**
  * Check that a change of structure leaves the document as it was: the same visible content and
  * references, the same answers and no weaker constraints. Returns the elements' new identities.
  */
@@ -91,17 +108,13 @@ function compareInputs(old: Evaluated, next: Evaluated, site: string): void {
     for (const input of scope.inputs) {
       const other = inputs.get(input.path);
       if (other === undefined || !sameAnswer(input, other))
-        reject(
-          [...input.sites, site],
-          `${input.path}: the conversion would change its answer`,
-          input.path,
-        );
+        reject([...input.sites, site], `${input.path}: this would change its answer`, input.path);
     }
     const added = later.unused.find((id) => !scope.unused.includes(id));
-    if (added !== undefined) reject(added, "the conversion would leave this without a use");
+    if (added !== undefined) reject(added, "this would leave this without a use");
   }
   const detached = next.projection.detached.find((id) => !old.projection.detached.includes(id));
-  if (detached !== undefined) reject(detached, "the conversion would detach this binding");
+  if (detached !== undefined) reject(detached, "this would detach this binding");
 }
 
 /** A variable that disappears into a linked use may carry constraints that nothing else states. */
@@ -127,7 +140,7 @@ function compareContracts(before: Table, after: Table, old: Evaluated, next: Eva
       [...lost].map(([at, path]) => ({
         at,
         path,
-        message: `${path}: the conversion would drop a constraint stated here`,
+        message: `${path}: this would drop a constraint stated here`,
       })),
     );
   }

@@ -3,6 +3,7 @@ import { canonicalJson } from "../core/change-codec.ts";
 import type { SchemaProfile } from "../core/schema.ts";
 import type { JsonObject, JsonValue } from "../core/types.ts";
 import type { Pattern } from "./pattern.ts";
+import type { Edit } from "./edits.ts";
 import type { BoundProperty, Element, Link, Sequence } from "./units.ts";
 
 /** Content a hole took, or a property that a binding took. */
@@ -31,7 +32,7 @@ export interface KeyPair {
   readonly place: { readonly sequence: Sequence; readonly at: number };
 }
 
-export type Fact = Taken | Paired | KeyPair;
+export type Fact = Taken | Paired | KeyPair | Edit;
 
 export interface Trail {
   readonly fact: Fact;
@@ -42,6 +43,21 @@ interface PropertyFailure {
   readonly kind: "structure" | "constraint";
   readonly site: string;
   readonly path?: string;
+  readonly message: string;
+}
+
+/** A property that keeps an element from fitting. */
+export interface PropertyDifference {
+  readonly name: string;
+  readonly site: string;
+  /** The value the template fixes. Without `path`, an absent value means no property. */
+  readonly expected?: JsonValue;
+  /** The input whose value belongs here instead. */
+  readonly path?: string;
+  /** The existing variable that supplies the property now. */
+  readonly link?: Link;
+  /** The property names or refers to another element. */
+  readonly role?: true;
   readonly message: string;
 }
 
@@ -57,6 +73,8 @@ export class PropertyMatcher {
     source: Element,
     place: KeyPair["place"],
     trail: Trail | undefined,
+    /** Continue past differences and report each of them. */
+    differ?: (difference: PropertyDifference) => void,
   ): { readonly trail: Trail } | PropertyFailure {
     const fail = (message: string): PropertyFailure => ({
       kind: "structure",
@@ -75,26 +93,31 @@ export class PropertyMatcher {
       const link = source.bound.get(name);
       if (hole?.open === true) {
         const taken = this.take(hole, link, name, source);
-        if ("message" in taken) return taken;
+        if ("message" in taken) {
+          if (differ === undefined) return taken;
+          const { site, message } = taken;
+          differ({ name, site, path: hole.path, message, ...(link === undefined ? {} : { link }) });
+          continue;
+        }
         out = { fact: taken, previous: out };
         continue;
       }
       if (hole !== undefined && !hole.answered && !hole.optional)
         return fail(`"${name}" is left open by a linked use inside the template`);
-      if (link !== undefined && !link.answered && !link.optional)
-        return fail(`"${name}" has no answer yet, and the template fixes its value`);
       const expected = hole === undefined ? template.props[name] : hole.value;
+      if (link !== undefined && !link.answered && !link.optional) {
+        const message = `"${name}" has no answer yet, and the template fixes its value`;
+        if (differ === undefined) return fail(message);
+        differ({ name, site: template.site, message, link });
+        continue;
+      }
       const actual = link === undefined ? source.props[name] : link.value;
       if (expected !== undefined) fixed[name] = expected;
       if (actual !== undefined) other[name] = actual;
     }
-    const wanted = readRoles(template.row.tag, fixed, this.host);
-    const found = readRoles(source.row.tag, other, this.host);
-    for (const name of new Set([wanted, found].flatMap(({ props }) => Object.keys(props))))
-      if (canonicalJson(wanted.props[name]) !== canonicalJson(found.props[name]))
-        return fail(
-          `"${name}" is ${show(fixed[name])} in the template and ${show(other[name])} here`,
-        );
+    const roles = this.compareFixed(template, source, { fixed, other }, differ);
+    if (typeof roles === "string") return fail(roles);
+    const { wanted, found } = roles;
     for (const [index, { role, key }] of wanted.keys.entries()) {
       const fact: KeyPair = {
         kind: "key",
@@ -107,6 +130,41 @@ export class PropertyMatcher {
       out = { fact, previous: out };
     }
     return { trail: out };
+  }
+
+  /** Compare properties that the template fixes. Those that differ take no part in renaming. */
+  private compareFixed(
+    template: Element,
+    source: Element,
+    { fixed, other }: Readonly<Record<"fixed" | "other", Record<string, JsonValue>>>,
+    differ: ((difference: PropertyDifference) => void) | undefined,
+  ) {
+    const read = () => ({
+      wanted: readRoles(template.row.tag, fixed, this.host),
+      found: readRoles(source.row.tag, other, this.host),
+    });
+    const { wanted, found } = read();
+    for (const name of new Set([wanted, found].flatMap(({ props }) => Object.keys(props)))) {
+      if (canonicalJson(wanted.props[name]) === canonicalJson(found.props[name])) continue;
+      const [expected, actual] = [fixed[name], other[name]];
+      const message = `"${name}" is ${show(expected)} in the template and ${show(actual)} here`;
+      if (differ === undefined) return message;
+      const link = source.bound.get(name);
+      const role =
+        canonicalJson(wanted.props[name]) !== canonicalJson(expected) ||
+        canonicalJson(found.props[name]) !== canonicalJson(actual);
+      differ({
+        name,
+        site: template.site,
+        message,
+        ...(expected === undefined ? {} : { expected }),
+        ...(link === undefined ? {} : { link }),
+        ...(role ? { role } : {}),
+      });
+      delete fixed[name];
+      delete other[name];
+    }
+    return differ === undefined ? { wanted, found } : read();
   }
 
   private take(

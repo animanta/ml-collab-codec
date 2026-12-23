@@ -15,6 +15,15 @@ export function joinText(items: readonly ContentItem[]): ContentItem[] {
   return out;
 }
 
+export function definitionKeys(node: ComponentNode, host: SchemaProfile): string[] {
+  const keys: string[] = [];
+  mapReferenceRoles(node, host, (role, key) => {
+    if (role === "definition") keys.push(key);
+    return key;
+  });
+  return keys;
+}
+
 /** Give definition keys declared inside a repeated region their own names, with their references. */
 export function rekey(
   items: readonly ContentItem[],
@@ -22,6 +31,8 @@ export function rekey(
   prefix: string,
   /** Called for every node that is replaced by a renamed copy. */
   replaced: (node: ComponentNode, copy: ComponentNode) => void,
+  /** Definitions that keep their key. */
+  kept: ReadonlySet<string> = new Set(),
 ): ContentItem[] {
   const keys = new Set<string>();
   const each = (
@@ -36,7 +47,7 @@ export function rekey(
       return copy;
     });
   each(items, (role, key) => {
-    if (role === "definition") keys.add(key);
+    if (role === "definition" && !kept.has(key)) keys.add(key);
     return key;
   });
   return keys.size === 0
@@ -72,7 +83,7 @@ export function withoutHidden(items: readonly ContentItem[]): ContentItem[] {
 export function withoutPlaceholders(node: ComponentNode): ComponentNode {
   const content = (node.content ?? []).flatMap((item): ContentItem[] => {
     if (typeof item === "string") return [item];
-    const placeholder = item.tag === TAGS.variable || item.tag === TAGS.region;
+    const placeholder = [TAGS.variable, TAGS.region, TAGS.repeat].some((tag) => tag === item.tag);
     return placeholder ? [] : [withoutPlaceholders(item)];
   });
   return { ...node, content };

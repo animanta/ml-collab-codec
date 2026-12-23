@@ -9,6 +9,7 @@ import { TAGS, TemplateError, reject } from "./format.ts";
 import { contractAt } from "./interface.ts";
 import type { Interface } from "./interface.ts";
 import { isIsolated, isolation } from "./isolation.ts";
+import { Interfaces } from "./infer.ts";
 import { Resolver } from "./resolve.ts";
 import { evaluate } from "./evaluator.ts";
 import type { ConditionResult } from "./evaluator.ts";
@@ -52,13 +53,14 @@ export class Pattern {
     // An extra unanswered use shows the region the way any new use would see it.
     const probe = makeRow(PATTERN_ID, TAGS.use, { region: region ?? "" }, ROOT_ID, [], true);
     const source = region === undefined ? table : new Map([...table, [PATTERN_ID, probe]]);
-    const resolver = new Resolver(new ScopeReader(source, host), host, new Map());
+    const rows = new ScopeReader(source, host);
+    const resolver = new Resolver(rows, new Map(), new Interfaces(rows, host));
     this.resolver = resolver;
     const reader = new SequenceReader(source, resolver, host, true);
     const scope = region === undefined ? ROOT_ID : PATTERN_ID;
-    this.model = resolver.model(scope);
+    this.model = resolver.interfaces.model(scope);
     this.contributions = resolver.reader.contributions(scope);
-    refuseConditions(resolver.reader, scope, region);
+    refuseAlternatives(resolver.reader, scope, region);
     this.root = region === undefined ? reader.root() : undefined;
     this.sequence = this.root?.content ?? reader.content(PATTERN_ID);
     if (region !== undefined && this.units(this.sequence).length === 0)
@@ -150,9 +152,12 @@ export class Pattern {
   }
 }
 
-/** Choosing between shown and hidden parts is a search over alternatives, which #87 adds. */
-function refuseConditions(reader: ScopeReader, scope: string, own: string | undefined): void {
-  const { conditional, computed, uses } = reader.scope(scope);
+/** Optional and repeated parts need a search over alternatives, which #87 adds. */
+function refuseAlternatives(reader: ScopeReader, scope: string, own: string | undefined): void {
+  const { conditional, computed, uses, repeats } = reader.scope(scope);
+  const [repeat] = repeats;
+  if (repeat !== undefined)
+    reject(repeat.id, "a template with a repetition inside it cannot be matched yet");
   const [derived] = computed;
   if (derived !== undefined)
     reject(derived.id, "a template with a computed value cannot be matched yet");
@@ -162,6 +167,6 @@ function refuseConditions(reader: ScopeReader, scope: string, own: string | unde
   for (const use of uses) {
     if (reader.expression(reader.regionOf(use).id) !== undefined)
       reject(use.id, "a template with a condition inside it cannot be matched yet");
-    refuseConditions(reader, use.id, reader.regionOf(use).id);
+    refuseAlternatives(reader, use.id, reader.regionOf(use).id);
   }
 }

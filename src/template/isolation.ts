@@ -17,10 +17,16 @@ export function isolation(table: Table, row: TableNode): string[] {
   return out;
 }
 
-/** The nearest owner of answers at or above `id`: a linked use, an isolated region or the root. */
+/** Elements with paths of their own. A repetition stands for the items it shows. */
+const OWNERS: ReadonlySet<string> = new Set([TAGS.use, TAGS.repeat, TAGS.item]);
+
+/**
+ * The nearest scope at or above `id`: a linked use, an isolated region, a repetition, a
+ * collection item or the root.
+ */
 export function scopeOwner(read: (id: string) => TableNode | undefined, id: string): string {
   for (let row = read(id); row !== undefined; row = read(row.parentId ?? ROOT_ID)) {
-    if (row.tag === TAGS.use || isIsolated(row)) return row.id;
+    if (OWNERS.has(row.tag) || isIsolated(row)) return row.id;
     if (row.parentId === null) break;
   }
   return ROOT_ID;
@@ -40,6 +46,22 @@ export function refuseCrossings(crossings: readonly Crossing[]): void {
     throw new TemplateError(
       crossings.flatMap(({ at, message }) => at.map((id) => ({ at: id, message }))),
     );
+}
+
+/** Shared values, bindings and linked uses whose target lies across the border of a region. */
+export function templateCrossings(
+  table: Table,
+  targetOf: (row: TableNode) => TableNode | undefined,
+): Crossing[] {
+  return [...table.values()].flatMap((row) => {
+    const from = isolation(table, row);
+    if (row.tag === TAGS.owner && from.length > 0)
+      return [{ at: [row.id], from, message: "this shared value crosses an isolated region" }];
+    const target = targetOf(row);
+    if (target === undefined || from[0] === isolation(table, target)[0]) return [];
+    const kind = row.tag === TAGS.use ? "linked use" : "binding";
+    return [{ at: [row.id, target.id], from, message: `this ${kind} crosses an isolated region` }];
+  });
 }
 
 interface Site {

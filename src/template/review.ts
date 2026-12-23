@@ -7,7 +7,7 @@ import type { TemplateSchema } from "./format.ts";
 import type { OwnerReads } from "./owners.ts";
 import { projectTemplate } from "./projection.ts";
 import { isIsolated } from "./isolation.ts";
-import type { TemplateScope } from "./project.ts";
+import type { TemplateScope } from "./projection.ts";
 
 export interface TemplateImpact {
   readonly instance: readonly string[];
@@ -53,13 +53,20 @@ function plain(record: SubtreeRecord): boolean {
   return !isTemplateTag(record.tag) && record.children.every(plain);
 }
 
+/** An answer with plain content, or a collection of items that hold nothing but such answers. */
+function supplied({ tag, children }: SubtreeRecord): boolean {
+  if (tag === TAGS.answer) return children.every(plain);
+  return (tag === TAGS.collection || tag === TAGS.item) && children.every(supplied);
+}
+
 /**
  * True when a request only fills, changes or clears answers. Hosts use it in `authorize` to
  * admit people who may fill a template but not edit it. An answer below a region that linked
- * uses can repeat is part of that region's shared content, so it does not count as filling.
+ * uses can repeat is part of that region's shared content, so it does not count as filling. Adding,
+ * removing and reordering the items of a collection does.
  */
 export function editsOnlyAnswers(changes: readonly Change[], current: Table): boolean {
-  const added = new Set<string>();
+  const added = new Map<string, string>();
   const content = new Set<string>();
   const repeated = new Set(
     [...current.values()].flatMap(({ tag, props }) => (tag === TAGS.use ? [props["region"]] : [])),
@@ -68,18 +75,31 @@ export function editsOnlyAnswers(changes: readonly Change[], current: Table): bo
   const fillable = (owner: string): boolean => {
     if (owner === ROOT_ID) return true;
     const row = current.get(owner);
+    if ((added.get(owner) ?? row?.tag) === TAGS.item) return isData(owner);
     if (row?.tag !== TAGS.use && !isIsolated(row)) return false;
     for (let id = parentOf(owner); id !== undefined; id = parentOf(id)) {
       const around = current.get(id);
-      if (around?.tag === TAGS.pin) return false;
+      if (around?.tag === TAGS.repeat || around?.tag === TAGS.pin) return false;
       if (around?.tag === TAGS.region && (!isIsolated(around) || repeated.has(id))) return false;
     }
     return true;
   };
-  const isAnswer = (id: string): boolean => {
+  /** An answer, a collection or an item of someone who may fill it. */
+  const isData = (id: string): boolean => {
     if (added.has(id)) return true;
-    const owner = parentOf(id);
-    return current.get(id)?.tag === TAGS.answer && owner !== undefined && fillable(owner);
+    const [tag, owner] = [current.get(id)?.tag, parentOf(id)];
+    if (owner === undefined) return false;
+    if (tag === TAGS.item) return isData(owner);
+    return (tag === TAGS.answer || tag === TAGS.collection) && fillable(owner);
+  };
+  const tagOf = (id: string): string | undefined => added.get(id) ?? current.get(id)?.tag;
+  const isAnswer = (id: string): boolean => tagOf(id) === TAGS.answer && isData(id);
+  const isItem = (id: string): boolean => tagOf(id) === TAGS.item && isData(id);
+  const isCollection = (id: string): boolean => tagOf(id) === TAGS.collection && isData(id);
+  const add = (record: SubtreeRecord): void => {
+    if (!isTemplateTag(record.tag)) return;
+    added.set(record.id, record.tag);
+    record.children.forEach(add);
   };
   /** Inside an answer, not the answer element itself. */
   const inside = (id: string): boolean => {
@@ -92,8 +112,9 @@ export function editsOnlyAnswers(changes: readonly Change[], current: Table): bo
     switch (change.kind) {
       case "nodeInsert": {
         const { subtree, parent } = change;
-        if (subtree.tag === TAGS.answer && fillable(parent) && subtree.children.every(plain)) {
-          added.add(subtree.id);
+        const allowed = subtree.tag === TAGS.item ? isCollection(parent) : fillable(parent);
+        if (supplied(subtree) && allowed) {
+          add(subtree);
           return true;
         }
         if (!plain(subtree) || !holds(parent)) return false;
@@ -101,13 +122,13 @@ export function editsOnlyAnswers(changes: readonly Change[], current: Table): bo
         return true;
       }
       case "nodeDelete":
-        return (
-          holds(change.subtree.id) &&
-          (isAnswer(change.subtree.id) || !isTemplateTag(change.subtree.tag)) &&
-          change.subtree.children.every(plain)
-        );
+        return supplied(change.subtree)
+          ? isData(change.subtree.id)
+          : inside(change.subtree.id) && plain(change.subtree);
       case "nodeMove":
-        return inside(change.node) && holds(change.toParent);
+        return isItem(change.node)
+          ? isCollection(change.toParent)
+          : inside(change.node) && holds(change.toParent);
       case "split":
         if (!inside(change.node)) return false;
         content.add(change.other);

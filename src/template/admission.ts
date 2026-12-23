@@ -134,6 +134,9 @@ class Admission {
         parentId === ROOT_ID ||
         table.get(parentId ?? "")?.tag === TAGS.use ||
         isIsolated(table.get(parentId ?? ""));
+      // An owner inside an item's answer is reached only through that item.
+      const around = parentId === null ? undefined : table.get(parentId);
+      if (around !== undefined && insideItem(table, around)) return "structure";
       const plain = answer.children.every((id) => table.get(id)?.tag === TEXT_TAG);
       return plain && owned && parentId !== null ? { owner: parentId } : "structure";
     }
@@ -187,7 +190,8 @@ class Admission {
     const below = (id: string): boolean => {
       const known = reaches.get(id);
       if (known !== undefined) return known;
-      const found = nested(id).some((owner) => filled.has(owner.id) || below(owner.id));
+      const inner = [...nested(id), ...reader.scope(id).repeats];
+      const found = inner.some((owner) => filled.has(owner.id) || below(owner.id));
       reaches.set(id, found);
       return found;
     };
@@ -205,6 +209,12 @@ class Admission {
       this.scopes += 1;
       if (affected && steers(id, resolved, previous)) return false;
       if (affected && !this.accepts(structure, id, table, resolved)) return false;
+      // Items show an owner inside a repetition, or an input it shares, once each.
+      const { repeats } = reader.scope(id);
+      const repeated = repeats.some(
+        (row) => below(row.id) || (affected && reader.carriers(row.id).connections.length > 0),
+      );
+      if (repeated) return false;
       return nested(id).every((owner): boolean =>
         visit(owner.id, [...instance, owner.id], resolved, previous, affected),
       );
@@ -245,6 +255,12 @@ class Admission {
       })
     );
   }
+}
+
+function insideItem(table: Table, row: TableNode): boolean {
+  for (let id = row.parentId; id !== null; id = table.get(id)?.parentId ?? null)
+    if (table.get(id)?.tag === TAGS.item) return true;
+  return false;
 }
 
 /** The property has its own schema, no reference role, and no limit on how many are present. */

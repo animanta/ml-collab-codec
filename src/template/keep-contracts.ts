@@ -55,9 +55,14 @@ export function keepContracts(
   builder: ChangeBuilder,
   before: Interface,
   after: Interface,
-  owner: string,
+  /** The scope that has to hold the contract. Fields of items stay in their repetition. */
+  owner?: string,
 ): void {
   const read = (id: string): TableNode | undefined => builder.read(id);
+  for (const [path, { model }] of after.collections) {
+    const shared = before.collections.get(path);
+    if (shared !== undefined) keepContracts(builder, shared.model, model);
+  }
   for (const path of outermost([...after.paths.values()].flat())) {
     const facts = factsAt(before, path);
     if (facts === undefined || canonicalJson(facts) === canonicalJson(factsAt(after, path) ?? {}))
@@ -70,6 +75,7 @@ export function keepContracts(
       if (row === undefined || (row.props["path"] !== path && readsWith(row, path) === undefined))
         return false;
       if (row.tag === TAGS.choice) return false;
+      if (owner === undefined) return row.tag !== TAGS.repeat;
       return scopeOwner(read, row.tag === TAGS.binding ? prop(row, "element") : at) === owner;
     });
     if (site === undefined)

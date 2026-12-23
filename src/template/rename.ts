@@ -56,10 +56,10 @@ class Renamer {
     this.visited.add(id);
     const { from, to } = this;
     const { reader } = this.resolver;
-    const { variables, bindings, uses, conditional, computed, choices } = reader.scope(id);
-    const { answers, connections, owners } = reader.carriers(id);
-    const model = this.resolver.model(id);
-    if (model.content.has(to) || contractAt(model, to) !== undefined)
+    const { variables, bindings, uses, repeats, conditional, computed, choices } = reader.scope(id);
+    const { answers, connections, owners, collections } = reader.carriers(id);
+    const model = this.resolver.interfaces.model(id);
+    if (model.content.has(to) || model.collections.has(to) || contractAt(model, to) !== undefined)
       reject(
         [
           ...new Set(
@@ -71,7 +71,7 @@ class Renamer {
         `${to}: the path already exists`,
         to,
       );
-    for (const row of [...answers, ...connections, ...owners])
+    for (const row of [...answers, ...connections, ...owners, ...collections])
       if (within(pathOf(row), to)) reject(row.id, `${to}: the path already exists`, to);
     for (const row of variables) this.site(row);
     for (const row of bindings) {
@@ -93,7 +93,17 @@ class Renamer {
       const moved = this.moved(pathOf(row));
       if (moved !== undefined) this.write(row.id, ["path"], moved);
     }
-    for (const use of uses)
+    for (const row of collections) {
+      const moved = this.moved(pathOf(row));
+      if (moved !== undefined) this.write(row.id, ["path"], moved);
+    }
+    for (const row of repeats) {
+      const moved = this.moved(pathOf(row, "over"));
+      if (moved === undefined || this.renamed.has(row.id)) continue;
+      this.renamed.add(row.id);
+      this.write(row.id, ["over"], moved);
+    }
+    for (const use of [...uses, ...repeats])
       for (const row of reader.carriers(use.id).connections) this.connection(row, "to");
   }
 
@@ -109,21 +119,16 @@ class Renamer {
     for (let found = true; found;) {
       const next = uses.find((use) => {
         if (this.visited.has(use.id)) return false;
-        const {
-          variables,
-          bindings,
-          conditional,
-          computed,
-          choices,
-          uses: nested,
-        } = reader.scope(use.id);
+        const scope = reader.scope(use.id);
+        const { variables, bindings, conditional, computed, choices, repeats } = scope;
         const rows = [
           ...variables,
           ...bindings,
           ...conditional,
+          ...repeats,
           ...computed,
           ...choices,
-          ...nested.flatMap(({ id }) => reader.carriers(id).connections),
+          ...[...scope.uses, ...repeats].flatMap(({ id }) => reader.carriers(id).connections),
         ];
         return rows.some(({ id }) => this.renamed.has(id));
       });

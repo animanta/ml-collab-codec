@@ -54,7 +54,8 @@ author.compute("total", {
 The result is an ordinary input for variables, bindings, conditions and other
 expressions. The document stores the expression as a `templateComputed` element,
 never the result. Pass a region as the third argument to let every linked use of it
-compute with its own answers.
+compute with its own answers, or a repetition to compute once for each
+[item](template-collections.md#choices-and-computed-values-of-an-item).
 
 | Expression                              | Result                                                                    |
 | --------------------------------------- | ------------------------------------------------------------------------- |
@@ -128,8 +129,8 @@ The tests named T04 in `template-choices.test.ts`, `template-computed.test.ts` a
 
 ## Limits
 
-- The sum over a collection follows with
-  [#84](https://github.com/animanta/ml-collab-codec/issues/84).
+- The sum over a collection follows in
+  [#85](https://github.com/animanta/ml-collab-codec/issues/85).
 - An option of `many` is one path segment. A choice of `one` holds text, so it cannot
   drive a numeric property directly.
 - Rounding always gives a decimal. An integer property needs an integer expression.

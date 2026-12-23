@@ -61,6 +61,7 @@ guides own their presentation and visual references.
 | [Conditions and decimals](template-conditions.md)  | Regions shown by typed conditions, pending results and exact decimals                  |
 | [Choices and computed values](template-choices.md) | Single and multiple selections, exact arithmetic and totals                            |
 | [Template regions](template-regions.md)            | Isolating, copying and moving regions with their own answers                           |
+| [Collections](template-collections.md)             | Repeating content over ordered items with stable identity                              |
 | [Shared values](shared-values.md)                  | Owners in other documents, pinned revisions and access                                 |
 | [Pinned regions](pinned-regions.md)                | Reusing a region of another document at an exact revision with local answers           |
 | [Composition and extension](composition.md)        | Shared declarations, identity and version pinning                                      |

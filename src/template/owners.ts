@@ -109,8 +109,13 @@ export function supplyOwners(
 ): TemplateOwner[] {
   return rows.map((row) => {
     const path = pathOf(row);
-    if ([...model.content].some((slot) => within(slot, path) || within(path, slot)))
-      reject(row.id, `${path}: document content cannot come from another document`, path);
+    const whole = [...model.content, ...model.collections.keys()];
+    if (whole.some((slot) => within(slot, path) || within(path, slot)))
+      reject(
+        row.id,
+        `${path}: document content and collections cannot come from another document`,
+        path,
+      );
     const reference = referenceOf(row);
     const base = { path, link: row.id, reference };
     const read = reads.get(referenceKey(reference));

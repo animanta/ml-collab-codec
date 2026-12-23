@@ -10,17 +10,21 @@ import type { Expression, TemplateRead } from "./expression.ts";
 import { reroot } from "./contribution.ts";
 import type { Contribution } from "./contribution.ts";
 import { hostContract } from "./host-contract.ts";
-import { isIsolated, isolation } from "./isolation.ts";
+import { isIsolated, isolation, templateCrossings } from "./isolation.ts";
 import type { Crossing } from "./isolation.ts";
+import { checkPlacement } from "./placement.ts";
+import { refuseDistant, repeated } from "./repetition.ts";
 import { TAGS, reject, within } from "./format.ts";
 import { pathOf, prop } from "./rows.ts";
 
 interface ScopeRows {
-  /** `$root` or the ID of a linked use or isolated region. */
+  /** `$root` or the ID of a linked use, isolated region, repetition or collection item. */
   readonly id: string;
   readonly variables: readonly TableNode[];
   readonly bindings: readonly TableNode[];
   readonly uses: readonly TableNode[];
+  /** Repetitions placed in this scope. Their content belongs to the items. */
+  readonly repeats: readonly TableNode[];
   /** Isolated regions placed in this scope. They share none of its paths. */
   readonly isolated: readonly TableNode[];
   /** Regions with a condition, which is evaluated in this scope. */
@@ -30,7 +34,7 @@ interface ScopeRows {
   readonly computed: readonly TableNode[];
 }
 
-/** Reads template elements of one immutable table. Only isolated regions have their own scope. */
+/** Reads template elements of one immutable table. A plain region has no scope of its own. */
 export class ScopeReader {
   private readonly scopes: Map<string, ScopeRows>;
   private readonly contributed: Map<string, readonly Contribution[]>;
@@ -56,52 +60,18 @@ export class ScopeReader {
     const rows = [...table.values()];
     this.bound = rows.filter(({ tag }) => tag === TAGS.binding);
     for (const row of rows) {
-      const holder = row.parentId === null ? undefined : table.get(row.parentId);
-      const parent = holder?.tag;
-      if (
-        row.tag === TAGS.answer &&
-        row.parentId !== ROOT_ID &&
-        parent !== TAGS.use &&
-        !isIsolated(holder)
-      )
-        reject(
-          row.id,
-          "an answer belongs to the document root, a linked use or an isolated region",
-          pathOf(row),
-        );
-      if (row.tag === TAGS.owner && row.parentId !== ROOT_ID && parent !== TAGS.use)
-        reject(row.id, "an owner belongs to the document root or a linked use");
-      if (row.tag === TAGS.pin && row.parentId !== ROOT_ID && !isIsolated(holder))
-        reject(row.id, "a pinned region belongs to the document root or an isolated region");
-      if (row.tag === TAGS.binding && row.parentId !== ROOT_ID && parent !== TAGS.region)
-        reject(row.id, "a binding belongs to the document root or a region");
+      checkPlacement(table, row);
       if (row.tag === TAGS.use) this.regionOf(row);
-      if (row.tag === TAGS.computed && row.parentId !== ROOT_ID && parent !== TAGS.region)
-        reject(row.id, "a computed value belongs to the document root or a region");
       if (row.tag === TAGS.choice) checkChoice(table, row);
       this.express(row);
     }
-    this.crossings = rows.flatMap((row) => {
-      const from = isolation(table, row);
-      if (row.tag === TAGS.owner && from.length > 0)
-        return [{ at: [row.id], from, message: "this shared value crosses an isolated region" }];
-      const target =
-        row.tag === TAGS.use
-          ? this.regionOf(row)
-          : row.tag === TAGS.binding
-            ? this.element(prop(row, "element"))
-            : undefined;
-      if (target === undefined) return [];
-      return from[0] === isolation(table, target)[0]
-        ? []
-        : [
-            {
-              at: [row.id, target.id],
-              from,
-              message: `this ${row.tag === TAGS.use ? "linked use" : "binding"} crosses an isolated region`,
-            },
-          ];
-    });
+    this.crossings = templateCrossings(table, (row) =>
+      row.tag === TAGS.use
+        ? this.regionOf(row)
+        : row.tag === TAGS.binding
+          ? this.element(prop(row, "element"))
+          : undefined,
+    );
   }
 
   private express(row: TableNode): void {
@@ -132,6 +102,9 @@ export class ScopeReader {
    */
   baseOf(id: string): string {
     const owner = this.table.get(id) ?? reject(id, "unknown scope");
+    // An item reads what the scope that holds its collection reads.
+    const collection = owner.tag === TAGS.item ? this.table.get(owner.parentId ?? "") : undefined;
+    if (collection !== undefined) return this.baseOf(collection.parentId ?? ROOT_ID);
     const region = owner.tag === TAGS.use ? this.regionOf(owner) : owner;
     return id === ROOT_ID || isIsolated(region) ? id : (isolation(this.table, owner)[0] ?? ROOT_ID);
   }
@@ -173,6 +146,7 @@ export class ScopeReader {
     if (known !== undefined) return known;
     const variables: TableNode[] = [];
     const uses: TableNode[] = [];
+    const repeats: TableNode[] = [];
     const isolated: TableNode[] = [];
     const conditional: TableNode[] = [];
     const choices: TableNode[] = [];
@@ -181,8 +155,9 @@ export class ScopeReader {
     const visit = (row: TableNode): void => {
       if (row.tag === TAGS.variable) variables.push(row);
       else if (row.tag === TAGS.use) uses.push(row);
+      else if (row.tag === TAGS.repeat) repeats.push(row);
       else if (isIsolated(row)) isolated.push(row);
-      else if (row.tag !== TAGS.pin) {
+      else if (row.tag !== TAGS.collection && row.tag !== TAGS.pin) {
         const address = publicId(row);
         if (address !== undefined) elements.add(address);
         if (row.tag === TAGS.choice) choices.push(row);
@@ -209,6 +184,7 @@ export class ScopeReader {
       id,
       variables,
       uses,
+      repeats,
       isolated,
       conditional,
       choices,
@@ -226,12 +202,17 @@ export class ScopeReader {
       answers: own.filter(({ tag }) => tag === TAGS.answer),
       connections: own.filter(({ tag }) => tag === TAGS.connection),
       owners: own.filter(({ tag }) => tag === TAGS.owner),
+      collections: own.filter(({ tag }) => tag === TAGS.collection),
     };
   }
 
   /** The same uses and contracts over a later table that only filled or edited plain content. */
   over(table: Table): ScopeReader {
     return new ScopeReader(table, this.host, this);
+  }
+
+  allBindings(): readonly TableNode[] {
+    return this.bound;
   }
 
   /** IDs of bound elements, including deleted ones. */
@@ -285,9 +266,12 @@ export class ScopeReader {
     }
     for (const use of scope.uses) {
       const inner = this.contributions(use.id, [...active, id]);
+      refuseDistant(this, use, inner);
       for (const connection of this.carriers(use.id).connections)
         out.push(...inner.flatMap((item) => reroot(item, connection, use.id)));
     }
+    for (const row of scope.repeats)
+      out.push(...repeated(this, row, this.contributions(row.id, [...active, id])));
     const used = out.map(({ path }) => path);
     for (const row of this.carriers(id).owners) {
       const path = pathOf(row);

@@ -18,6 +18,9 @@ export const TAGS = {
   use: "templateUse",
   connection: "templateConnection",
   owner: "templateOwner",
+  repeat: "templateRepeat",
+  collection: "templateCollection",
+  item: "templateItem",
   choice: "templateChoice",
   computed: "templateComputed",
   pin: "templatePin",
@@ -106,7 +109,19 @@ const components: Record<string, ComponentDefinition> = {
   [TAGS.computed]: element({ path: text, expression }, ["path", "expression"]),
   [TAGS.use]: element({ region: text }, ["region"], {
     mode: "element",
-    allowedTags: [TAGS.answer, TAGS.connection, TAGS.owner],
+    allowedTags: [TAGS.answer, TAGS.connection, TAGS.owner, TAGS.collection],
+  }),
+  // Its content is the pattern for one item. `orderBy` is a path of the item.
+  [TAGS.repeat]: element({ over: text, orderBy: text, descending: { type: "boolean" } }, ["over"], {
+    mode: "mixed",
+  }),
+  [TAGS.collection]: element({ path: text }, ["path"], {
+    mode: "element",
+    allowedTags: [TAGS.item],
+  }),
+  [TAGS.item]: element({}, [], {
+    mode: "element",
+    allowedTags: [TAGS.answer, TAGS.collection],
   }),
   [TAGS.connection]: element({ path: text, to: text }, ["path", "to"]),
   // `path` is the input here. The rest is the pinned reference to the owner's `field`.
@@ -149,14 +164,10 @@ export function defineTemplateSchema(definition: DocumentSchemaDefinition): Temp
   const extended = Object.entries(definition.components).map(([tag, component]) => {
     const { allowedTags, mode } = component.content;
     if (allowedTags === undefined || mode === "none") return [tag, component] as const;
-    const added = [TAGS.variable, TAGS.region, TAGS.use, TAGS.choice];
-    const tags = [
-      ...allowedTags,
-      ...added,
-      ...(tag === definition.rootTag
-        ? [TAGS.answer, TAGS.binding, TAGS.owner, TAGS.computed, TAGS.pin]
-        : []),
-    ];
+    const added = [TAGS.variable, TAGS.region, TAGS.use, TAGS.repeat, TAGS.choice];
+    const carriers = [TAGS.answer, TAGS.binding, TAGS.owner, TAGS.collection];
+    const inRoot = [...carriers, TAGS.computed, TAGS.pin];
+    const tags = [...allowedTags, ...added, ...(tag === definition.rootTag ? inRoot : [])];
     return [tag, { ...component, content: { mode, allowedTags: tags } }] as const;
   });
   const binding = {

@@ -7,7 +7,7 @@ import { TAGS, TemplateError, reject } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
 import { readRoles } from "./match-properties.ts";
 import { evaluateTemplate } from "./projection.ts";
-import type { TemplateScope } from "./project.ts";
+import type { TemplateScope } from "./projection.ts";
 import { isIsolated } from "./isolation.ts";
 import type { OwnerReads } from "./owners.ts";
 import type { TemplateInput } from "./resolved.ts";
@@ -130,8 +130,9 @@ function compareContracts(before: Table, after: Table, old: Evaluated, next: Eva
     const earlier = facts(old.resolver.reader, id);
     const later = facts(next.resolver.reader, id);
     if (plain(earlier) === plain(later)) continue;
-    const both = next.resolver.typed(id, [...earlier, ...later]);
-    if (canonicalJson(both.contract) === canonicalJson(next.resolver.model(id).contract)) continue;
+    const both = next.resolver.interfaces.typed(id, [...earlier, ...later]);
+    if (canonicalJson(both.contract) === canonicalJson(next.resolver.interfaces.model(id).contract))
+      continue;
     const kept = new Set(later.map(({ at }) => at));
     const lost = new Map(
       earlier.filter(({ at }) => !kept.has(at)).map(({ at, path }) => [at, path]),

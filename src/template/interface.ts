@@ -20,8 +20,17 @@ export interface Interface {
   /** Used paths in first-use order, with their contributing rows. */
   readonly paths: ReadonlyMap<string, readonly Contribution[]>;
   readonly content: ReadonlySet<string>;
+  /** Collections that repetitions show, with the interface that all of their items share. */
+  readonly collections: ReadonlyMap<string, ItemInterface>;
   /** Members an object needs once any of it is supplied, by the path of the use that says so. */
   readonly required: ReadonlyMap<string, readonly string[]>;
+}
+
+export interface ItemInterface {
+  /** Repetitions that show the items. Their choices and computed values belong to each item. */
+  readonly repeats: readonly string[];
+  readonly uses: readonly Contribution[];
+  readonly model: Interface;
 }
 
 function child(node: Entry, path: string): Entry {
@@ -40,12 +49,18 @@ function defaultToText(node: Entry): void {
   for (const field of node.fields.values()) defaultToText(field);
 }
 
-function build(items: readonly Contribution[], definitions: JsonObject): Omit<Interface, "paths"> {
+type Contracts = Omit<Interface, "paths" | "collections">;
+
+function build(items: readonly Contribution[], definitions: JsonObject): Contracts {
   const root = entry();
   root.contract = { type: "object" };
   const content = new Set(items.filter((item) => item.content).map(({ path }) => path));
+  const collections = new Set(items.filter((item) => item.items).map(({ path }) => path));
   const required = new Map<string, string[]>();
-  for (const { path, facts, at } of items) {
+  for (const { path, facts, at, items: inner } of items) {
+    if (inner !== undefined && ![...collections].some((other) => crosses(path, other))) continue;
+    if ([...collections].some((other) => within(path, other) || within(other, path)))
+      throw new TypeError("a repeated collection cannot also be used as a value");
     if (content.has(path)) {
       if (hasType(facts)) throw new TypeError("document content cannot also have a value type");
       continue;
@@ -68,6 +83,11 @@ function build(items: readonly Contribution[], definitions: JsonObject): Omit<In
     },
   });
   return { contract, profile, content, required };
+}
+
+/** Distinct paths of which one contains the other. */
+function crosses(a: string, b: string): boolean {
+  return a !== b && (within(a, b) || within(b, a));
 }
 
 export function problem(
@@ -107,7 +127,17 @@ export function inferInterface(items: readonly Contribution[], definitions: Json
     if (known === undefined) paths.set(item.path, [item]);
     else known.push(item);
   }
-  return { ...build(items, definitions), paths };
+  const shown = new Map<string, Contribution[]>();
+  for (const item of items)
+    if (item.items !== undefined) shown.set(item.path, [...(shown.get(item.path) ?? []), item]);
+  const collections = new Map(
+    [...shown].map(([path, places]) => {
+      const uses = places.flatMap(({ items: inner }) => inner ?? []);
+      const repeats = [...new Set(places.flatMap(({ repeat }) => repeat ?? []))];
+      return [path, { uses, repeats, model: inferInterface(uses, definitions) }];
+    }),
+  );
+  return { ...build(items, definitions), paths, collections };
 }
 
 export function contractAt(model: Interface, path: string): JsonObject | undefined {

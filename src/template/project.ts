@@ -5,55 +5,31 @@ import { ROOT_ID, TEXT_TAG, children, textOf } from "../core/table.ts";
 import type { Table, TableNode } from "../core/table.ts";
 import type { ComponentNode, ContentItem, JsonValue } from "../core/types.ts";
 import { scalarText } from "./answers.ts";
-import { hiddenRegion, joinText, rekey, withoutHidden } from "./content.ts";
+import { definitionKeys, hiddenRegion, joinText, rekey, withoutHidden } from "./content.ts";
+import { itemView, orderItems } from "./collection.ts";
 import { evaluate } from "./evaluator.ts";
 import type { ConditionResult } from "./evaluator.ts";
 import type { TemplateRead } from "./expression.ts";
 import { TAGS, reject } from "./format.ts";
 import type { OwnerReads } from "./owners.ts";
 import { addresses, available, markLive, missingAnswers, sourcesOf } from "./resolved.ts";
-import type { BoundNode, Resolved, Slot, TemplateCondition, TemplateInput } from "./resolved.ts";
+import type { BoundNode, Resolved, Slot } from "./resolved.ts";
+import type { TemplateScope } from "./projection.ts";
+import { Interfaces } from "./infer.ts";
 import { Resolver } from "./resolve.ts";
 import { isIsolated, keyCrossings } from "./isolation.ts";
 import type { Crossing } from "./isolation.ts";
 import { pathOf, prop } from "./rows.ts";
 import { ScopeReader } from "./scope.ts";
 
-/** Bounds nested linked uses, whose expansion can grow faster than the document. */
+/** Bounds linked uses and shown items, whose expansion can grow faster than the document. */
 const MAX_INSTANCES = 10_000;
-
-export interface TemplateScope {
-  /** Linked uses and isolated regions, outermost first. Empty for the document itself. */
-  readonly instance: readonly string[];
-  readonly region?: string;
-  readonly inputs: readonly TemplateInput[];
-  /** Answers and connections whose path has no use left. They stay until removed. */
-  readonly unused: readonly string[];
-  /** Conditions of the regions in this scope, in document order. */
-  readonly conditions: readonly TemplateCondition[];
-  /** The linked use or isolated region lies in a region that is left out. */
-  readonly dormant: boolean;
-  /** Projected content of a linked use or isolated region. */
-  readonly content?: readonly ContentItem[];
-}
-
-export interface TemplateProjection {
-  /**
-   * Host content. An unanswered variable stays in place as a `templateVariable` node, and a
-   * region whose condition is pending as an empty `templateRegion` node.
-   */
-  readonly root: ComponentNode;
-  readonly complete: boolean;
-  /** The document's own scope first, then the others in document order. */
-  readonly scopes: readonly TemplateScope[];
-  /** Bindings whose element was deleted. */
-  readonly detached: readonly string[];
-}
 
 interface Rendered {
   readonly scope: Resolved;
-  readonly dormant: boolean;
+  dormant: boolean;
   readonly region?: string;
+  readonly collection?: string;
   content?: readonly ContentItem[];
 }
 
@@ -68,6 +44,12 @@ export class Projector {
   /** Whether the content being rendered is shown. */
   private state: ConditionResult["state"] = "met";
   private nodes = 0;
+  private instances = 0;
+  private readonly items = new Map<Resolved, Rendered>();
+  /** Keys that an answer supplies. They are data, so repeating an item does not rename them. */
+  private readonly suppliedKeys = new Set<string>();
+  /** A shown repetition has no collection yet, so the keys it will define are unknown. */
+  unsupplied = false;
 
   constructor(
     private readonly table: Table,
@@ -76,7 +58,8 @@ export class Projector {
     /** A region whose references are examined as if it were already isolated. */
     private readonly candidate?: string,
   ) {
-    this.resolver = new Resolver(new ScopeReader(table, host), host, reads);
+    const reader = new ScopeReader(table, host);
+    this.resolver = new Resolver(reader, reads, new Interfaces(reader, host));
   }
 
   document(): ComponentNode {
@@ -109,23 +92,64 @@ export class Projector {
 
   /** Render a scope and record it, keeping scopes in document order. */
   private scope(scope: Resolved, owner?: TableNode, prefix = ""): ContentItem[] {
-    if (this.rendered.length >= MAX_INSTANCES)
+    if (this.instances++ >= MAX_INSTANCES)
       reject(owner?.id ?? ROOT_ID, "linked uses expand beyond the supported limit");
     const dormant = this.state === "unmet";
     if (owner === undefined) {
       this.rendered.push({ scope, dormant });
+      this.recordItems(scope);
       return this.render(children(this.table, ROOT_ID), scope, "");
     }
     const repeated = owner.tag === TAGS.use;
     const region = repeated ? this.resolver.reader.regionOf(owner) : owner;
     const record: Rendered = { scope, dormant, region: region.id };
     this.rendered.push(record);
+    this.recordItems(scope);
     // An isolated region is shown in place, so only linked uses rename what they repeat.
     const inner = repeated ? `${prefix}${owner.id}/` : prefix;
     const shown = joinText(this.framed(region, scope, inner));
     const content = repeated ? rekey(shown, this.host, `${owner.id}/`, this.replaced) : shown;
     record.content = content;
     return content;
+  }
+
+  /** List the items a scope owns after it. Items it only shares are listed with their owner. */
+  private recordItems(scope: Resolved): void {
+    for (const [collection, { items }] of scope.collections)
+      for (const item of items) {
+        if (this.items.has(item)) continue;
+        const record = { scope: item, dormant: true, collection, content: [] };
+        this.items.set(item, record);
+        this.rendered.push(record);
+        this.recordItems(item);
+      }
+  }
+
+  private repeat(row: TableNode, scope: Resolved, prefix: string): ContentItem[] {
+    const path = pathOf(row, "over");
+    this.use(scope, path, true);
+    const collection = scope.collections.get(path);
+    if (collection === undefined) {
+      if (this.state !== "unmet") this.unsupplied = true;
+      return [{ id: prefix + row.id, tag: TAGS.repeat, props: { over: path }, content: [] }];
+    }
+    const { connections } = this.resolver.reader.carriers(row.id);
+    const items = orderItems(row, collection.items, this.host.definitions);
+    return items.flatMap((item) => {
+      if (this.instances++ >= MAX_INSTANCES)
+        reject(row.id, "repetitions expand beyond the supported limit");
+      if (row.props["orderBy"] !== undefined) this.use(item, pathOf(row, "orderBy"), true);
+      const view = itemView(connections, item, scope);
+      const inner = `${prefix}${item.id}/`;
+      const shown = joinText(this.render(children(this.table, row.id), view, inner));
+      const content = rekey(shown, this.host, `${item.id}/`, this.replaced, this.suppliedKeys);
+      const record = this.items.get(item);
+      if (record !== undefined) {
+        record.content = [...(record.content ?? []), ...content];
+        if (this.state !== "unmet") record.dormant = false;
+      }
+      return content;
+    });
   }
 
   /** Every region is rendered, so an answer that is out of use still has to be valid. */
@@ -162,9 +186,12 @@ export class Projector {
     const { reads, live, waiting } = sourcesOf(expression, result, skipped, source);
     if (!dormant) for (const read of live) markLive(read.scope, read.path);
     // Content that is shown twice evaluates its regions twice in the scope that owns it.
-    const earlier = scope.conditions.get(row.id);
-    scope.conditions.set(row.id, {
-      region: row.id,
+    const owner = scope.item ?? scope;
+    const through = scope.instance.filter((id) => !owner.instance.includes(id));
+    const region = [...through, row.id].join("/");
+    const earlier = owner.conditions.get(region);
+    owner.conditions.set(region, {
+      region,
       state: result.state,
       reads: addresses(reads),
       waitingFor: missingAnswers(waiting),
@@ -175,9 +202,10 @@ export class Projector {
 
   /** Uses are known only after the whole document has been rendered. */
   scopes(): TemplateScope[] {
-    return this.rendered.map(({ scope, dormant, region, content }) => ({
+    return this.rendered.map(({ scope, dormant, region, collection, content }) => ({
       instance: scope.instance,
       ...(region === undefined ? {} : { region }),
+      ...(collection === undefined ? {} : { collection }),
       inputs: [...scope.inputs.values()].map((input) => ({
         ...input,
         dormant: !scope.live.has(input.path),
@@ -202,8 +230,7 @@ export class Projector {
 
   private use(scope: Resolved, path: string, needed: boolean): void {
     if (this.state === "unmet") return;
-    markLive(scope, path);
-    if (needed) scope.needed.add(path);
+    markLive(scope, path, needed);
   }
 
   private render(rows: readonly TableNode[], scope: Resolved, prefix: string): ContentItem[] {
@@ -219,9 +246,13 @@ export class Projector {
       case TAGS.answer:
       case TAGS.binding:
       case TAGS.owner:
+      case TAGS.connection:
+      case TAGS.collection:
       case TAGS.computed:
       case TAGS.pin:
         return [];
+      case TAGS.repeat:
+        return this.repeat(row, scope, prefix);
       case TAGS.choice:
         return this.render(children(this.table, row.id), scope, prefix);
       case TAGS.region:
@@ -277,8 +308,14 @@ export class Projector {
       const name = prop(binding, "property");
       const required = this.host.components[row.tag]?.props.required ?? [];
       this.use(scope, pathOf(binding), required.includes(name));
-      if (input?.value !== undefined && available(input)) props[name] = input.value;
-      else if (id !== undefined)
+      if (input?.value !== undefined && available(input)) {
+        props[name] = input.value;
+        for (const key of definitionKeys(
+          { tag: row.tag, props: { [name]: input.value } },
+          this.host,
+        ))
+          this.suppliedKeys.add(key);
+      } else if (id !== undefined)
         this.absent.set(id, (this.absent.get(id) ?? new Set<string>()).add(name));
     }
     // Keep the declared order, so a bound property prints where the host puts it.

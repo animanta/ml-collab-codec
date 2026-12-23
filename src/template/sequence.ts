@@ -126,8 +126,14 @@ export class SequenceReader {
       case TAGS.binding:
       case TAGS.connection:
       case TAGS.owner:
+      case TAGS.collection:
       case TAGS.computed:
       case TAGS.pin:
+        return;
+      case TAGS.repeat:
+        // Matching repeated units needs a search of its own. Until then nothing fits here.
+        draft.pieces.push({ ...piece(), atomic: true });
+        draft.units.push({ kind: "pending", site: [...context.within, row.id].join("/") });
         return;
       case TAGS.choice:
         return this.walk(row, context, draft);

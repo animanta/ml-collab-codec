@@ -81,6 +81,7 @@ single [values](shared-values.md) or do not share it.
 | A `const`                                                                         | Kept. No use can change it.                                                            |
 | An answer, or a link to a shared value                                            | Removed. The input is unanswered.                                                      |
 | A [choice or computed value](template-choices.md)                                 | Kept, and works on the answers of each use. A value computed outside becomes an input. |
+| A [repetition](template-collections.md)                                           | Kept without its items. Each use supplies its own collection.                          |
 | A variable that is also used outside                                              | An input of its own, with the contract inferred at the source                          |
 | Inputs of a linked use `u` inside the region, unless connected, fixed or computed | Inputs named `u.days` and so on                                                        |
 | A linked use of a pinned region                                                   | Kept with its own pin                                                                  |

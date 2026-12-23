@@ -80,7 +80,7 @@ function pinnedRegion(table: Table, pin: TableNode): TableNode {
   if (region === undefined || rest.length > 0 || !isIsolated(region))
     reject(pin.id, "a pin holds exactly one isolated region");
   const visit = (row: TableNode): void => {
-    if (row.tag === TAGS.answer || row.tag === TAGS.owner)
+    if (row.tag === TAGS.answer || row.tag === TAGS.owner || row.tag === TAGS.collection)
       reject(row.id, "a pinned region holds no answers. Answer a linked use of it");
     children(table, row.id).forEach(visit);
   };

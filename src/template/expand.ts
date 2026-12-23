@@ -68,7 +68,10 @@ class Expansion {
       else {
         flush();
         if (unit.kind === "pending")
-          reject(unit.site, "the condition of this region is still open");
+          reject(
+            unit.site,
+            "a repetition or a region with an open condition cannot become plain content",
+          );
         if (unit.kind === "element") out.push(this.element(unit));
         else if (unit.kind === "blank" && !unit.link.answered) this.refuse(unit.link);
       }

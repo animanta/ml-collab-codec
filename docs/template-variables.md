@@ -4,8 +4,8 @@ Mark a value in an ordinary document as a variable, reuse a region of the same
 document, and preview either change before accepting it. This guide defines the
 native format chosen for the [document-derived templates](design/document-derived-templates.md).
 [Conditions and exact decimals](template-conditions.md) extend it, and
-[matching](template-matching.md) finds a template in existing content. Repetition still
-uses the earlier [native composition](native-templates.md) elements. See the
+[matching](template-matching.md) finds a template in existing content. [Collections](template-collections.md)
+repeat content for ordered items. See the
 [implementation inventory](../PLANS.md#document-derived-templates) for the remaining work.
 
 ## Set up a host format
@@ -149,7 +149,7 @@ create two answers. The second request is refused with the path and both rows.
 
 ## Extension points
 
-Later constructs keep these rules. A collection item becomes another owner of
+Later constructs keep these rules. A [collection item](template-collections.md) is another owner of
 answers beside the document root, a linked use and an isolated region. Conditions and computed
 values read paths of the enclosing scopes. A [shared owner](shared-values.md) in
 another document supplies answers through a link, not through a second copy.

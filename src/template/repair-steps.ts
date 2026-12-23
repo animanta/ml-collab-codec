@@ -201,7 +201,13 @@ export class StepWriter {
           message: `removing this would discard a use of ${unit.link.path}`,
         };
       if (typeof unit === "object" && unit.kind === "pending")
-        return { at: [unit.site], message: "the condition of this region is still open" };
+        return {
+          at: [unit.site],
+          message:
+            this.explainer.places.table.get(unit.site)?.tag === TAGS.repeat
+              ? "repeated content is not repaired yet"
+              : "the condition of this region is still open",
+        };
       if (typeof unit === "object" && unit.kind === "element" && site === undefined)
         return lost(this.explainer.places.table, unit.row.id, this.explainer);
     }

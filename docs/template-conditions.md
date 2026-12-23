@@ -2,7 +2,8 @@
 
 Show a region only while a condition on the document's inputs holds. This guide
 extends [template variables and linked uses](template-variables.md). A linked use
-evaluates the condition of its region with its own answers.
+evaluates the condition of its region with its own answers, and so does each
+[collection item](template-collections.md).
 
 Run the complete example with `node examples/template-conditions.mjs` after
 `bun run build`.
@@ -125,8 +126,6 @@ mismatch names the region and the declarations that give the input its type.
 - Conditions compare scalars. Objects, lists and document content are refused.
 - A comparison with a choice that an `enum` does not contain is accepted and never
   holds.
-- Collections follow in
-  [#84](https://github.com/animanta/ml-collab-codec/issues/84).
 - A reference from shown content to a key in a region that is left out makes the
   projection invalid, and admission refuses the answer that causes it. While the
   region is pending, the reference is accepted.

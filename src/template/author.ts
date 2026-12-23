@@ -1,24 +1,25 @@
 import { segments } from "../composition/native.ts";
 import type { ChangeBuilder } from "../core/builder.ts";
 import { publicId } from "../core/supplied.ts";
-import { ROOT_ID, TEXT_TAG, children, textOf } from "../core/table.ts";
+import { ROOT_ID, TEXT_TAG, textOf } from "../core/table.ts";
 import type { Table, TableNode } from "../core/table.ts";
 import type { JsonObject, JsonValue } from "../core/types.ts";
 import { sameValue, scalarText } from "./answers.ts";
+import { AnswerStore } from "./answer-store.ts";
+import type { AnswerTarget, Authoring } from "./answer-store.ts";
+import { Transplant } from "./transplant.ts";
 import type { TemplateExpression } from "./expression.ts";
-import { TAGS, reject, within } from "./format.ts";
+import { TAGS, reject } from "./format.ts";
 import type { TemplateSchema } from "./format.ts";
 import type { OwnerReads } from "./owners.ts";
-import { projectTemplate } from "./projection.ts";
+import { projectTemplate, stagedScopes } from "./projection.ts";
 import type { TemplateInput } from "./resolved.ts";
 import { computeValueAt, createChoice, refuseComputed } from "./author-derive.ts";
 import type { ChoiceUse, TemplateAlternative } from "./author-derive.ts";
-import { addAnswer, carriers, writeAnswer } from "./author-answer.ts";
-import type { Authoring } from "./author-answer.ts";
 import type { IsolationChoice } from "./isolate.ts";
 import { isolateRegion } from "./isolate.ts";
 import { copyRegion } from "./copy.ts";
-import { pathOf, prop } from "./rows.ts";
+import { prop } from "./rows.ts";
 import { isIsolated, scopeOwner } from "./isolation.ts";
 
 export interface VariableUse {
@@ -40,6 +41,8 @@ export interface TextRange {
  * A method that throws leaves its builder unusable: discard the builder.
  */
 export class TemplateAuthor {
+  private readonly store: AnswerStore;
+
   constructor(
     private readonly builder: ChangeBuilder,
     private readonly schema: TemplateSchema,
@@ -47,7 +50,9 @@ export class TemplateAuthor {
     private readonly newId: () => string,
     /** Lets a further use of a shared value be compared with it. See `resolveOwners`. */
     private readonly owners?: OwnerReads,
-  ) {}
+  ) {
+    this.store = new AnswerStore(builder, newId);
+  }
 
   /** Turn selected text into a variable. The text becomes the current answer. */
   markText({ run, from, to }: TextRange, use: VariableUse): string {
@@ -60,17 +65,15 @@ export class TemplateAuthor {
     const selected = this.builder.split(run, from);
     const { parent, index } = this.builder.position(selected);
     const id = this.variable(parent, index, use);
-    const { input, scope } = this.inputAt(id, use.path);
-    if (settled(input)) {
-      if (input.value === undefined || scalarText(input.value) !== text)
-        reject(input.sites, `${use.path}: "${text}" differs from the current value`, use.path);
-      this.builder.deleteNode(selected);
-    } else if (input.contract?.["type"] === "string") {
+    const [first, ...others] = this.unanswered(id, use.path, text, (value) => scalarText(value));
+    if (first?.input.contract?.["type"] === "string") {
       // Moving the run keeps concurrent edits to the selected words.
-      this.builder.moveNode(selected, this.addAnswer(scope, use.path, {}), 0);
+      this.builder.moveNode(selected, this.store.addAnswer(first.scope, first.path, {}), 0);
+      for (const { scope, path } of others) this.store.write(scope, path, text);
     } else {
       this.builder.deleteNode(selected);
-      this.addAnswer(scope, use.path, { value: text });
+      for (const { scope, path } of first === undefined ? [] : [first, ...others])
+        this.store.addAnswer(scope, path, { value: text });
     }
     this.check();
     return id;
@@ -78,13 +81,32 @@ export class TemplateAuthor {
 
   /** Turn adjacent sibling nodes into a content variable. The nodes keep their identities. */
   markContent(first: string, last: string, path: string): string {
-    const { parent, index, ids } = this.range(first, last);
+    const { parent, index, ids } = this.store.range(first, last);
     const id = this.variable(parent, index, { path }, "content");
-    const { input, scope } = this.inputAt(id, path);
-    if (input.state !== "unanswered")
-      reject(input.sites, `${path}: the content already has an answer`, path);
-    const answer = this.addAnswer(scope, path, {});
-    ids.forEach((node, position) => this.builder.moveNode(node, answer, position));
+    const targets = this.inputsAt(id, path);
+    const taken = targets.find(({ input }) => input.state !== "unanswered");
+    if (taken !== undefined)
+      reject(taken.input.sites, `${path}: the content already has an answer`, path);
+    const [target, ...others] = targets;
+    const table = this.builder.current();
+    // Every other item that showed the content gets a copy with identities of its own.
+    for (const { scope, path: at } of others)
+      this.store.append(scope, {
+        id: this.newId(),
+        tag: TAGS.answer,
+        props: { path: at },
+        children: new Transplant(
+          table,
+          this.schema,
+          this.newId,
+          ids.map((node) => this.row(node)),
+        ).specs(),
+      });
+    if (target === undefined) ids.forEach((node) => this.builder.deleteNode(node));
+    else {
+      const answer = this.store.addAnswer(target.scope, target.path, {});
+      ids.forEach((node, position) => this.builder.moveNode(node, answer, position));
+    }
     this.check();
     return id;
   }
@@ -97,24 +119,15 @@ export class TemplateAuthor {
       reject(element, "a bound element needs a persistent ID");
     const value = row.props[property];
     if (value !== undefined) this.builder.set(row.id, property, undefined);
-    const parent = this.enclosing(row.id, [TAGS.region]) ?? ROOT_ID;
+    const parent = this.store.enclosing(row.id, [TAGS.region, TAGS.repeat]) ?? ROOT_ID;
     const id = this.newId();
-    this.append(parent, {
+    this.store.append(parent, {
       id,
       tag: TAGS.binding,
       props: { element: address, property, ...useProps(use) },
     });
-    const { input, scope } = this.inputAt(id, use.path);
-    if (value !== undefined) {
-      if (settled(input)) {
-        if (input.value === undefined || !sameValue(input.value, value))
-          reject(
-            input.sites,
-            `${use.path}: ${JSON.stringify(value)} differs from the current value`,
-            use.path,
-          );
-      } else this.write(scope, use.path, value);
-    }
+    const targets = value === undefined ? [] : this.unanswered(id, use.path, value, (item) => item);
+    for (const { scope, path } of targets) this.store.write(scope, path, value);
     this.check();
     return id;
   }
@@ -125,25 +138,15 @@ export class TemplateAuthor {
    */
   setAnswer(instance: readonly string[], path: string, value: JsonValue | undefined): this {
     segments(path);
-    const scope = instance.at(-1) ?? ROOT_ID;
-    const connection = this.carriers(scope, TAGS.connection).find((row) =>
-      within(path, pathOf(row)),
-    );
-    if (connection !== undefined)
-      return this.setAnswer(
-        instance.slice(0, -1),
-        pathOf(connection, "to") + path.slice(pathOf(connection).length),
-        value,
-      );
-    if (instance.slice(0, -1).some((id) => this.row(id).tag === TAGS.use))
-      reject(scope, `${path}: this answer is part of the shared region`, path);
-    this.write(scope, path, value);
+    const target = this.store.locate(instance, path);
+    refuseComputed(this.authoring, target.scope, target.path);
+    this.store.write(target.scope, target.path, value);
     return this;
   }
 
   /** Name a range of siblings so that linked uses can repeat it. Bindings stay as they are. */
   nameRegion(first: string, last: string, name?: string): string {
-    const { parent, index, ids } = this.range(first, last);
+    const { parent, index, ids } = this.store.range(first, last);
     const id = this.newId();
     this.builder.insertNode(parent, index, {
       id,
@@ -151,10 +154,7 @@ export class TemplateAuthor {
       props: name === undefined ? {} : { name },
     });
     ids.forEach((node, position) => this.builder.moveNode(node, id, position));
-    const inside = this.addresses(id);
-    for (const row of children(this.builder.current(), ROOT_ID))
-      if (row.tag === TAGS.binding && inside.has(prop(row, "element")))
-        this.builder.moveNode(row.id, id, this.row(id).children.length);
+    this.store.collectBindings(id);
     this.check();
     return id;
   }
@@ -195,10 +195,13 @@ export class TemplateAuthor {
     return id;
   }
 
-  /** Let an input of a linked use share a variable of the enclosing scope, answered or not. */
+  /**
+   * Let an input of a linked use share a variable of the enclosing scope, answered or not. On a
+   * repetition, every item shares it.
+   */
   connect(use: string, path: string, to: string): string {
     const id = this.newId();
-    this.append(use, { id, tag: TAGS.connection, props: { path, to } });
+    this.store.append(use, { id, tag: TAGS.connection, props: { path, to } });
     this.check();
     return id;
   }
@@ -247,22 +250,12 @@ export class TemplateAuthor {
   }
 
   private get authoring(): Authoring {
-    const { builder, schema, newId, owners } = this;
-    return { builder, schema, newId, owners, row: (id) => this.row(id) };
+    const { builder, schema, newId, owners, store } = this;
+    return { builder, schema, newId, owners, store };
   }
 
   private check(): void {
     projectTemplate(this.builder.current(), this.schema, this.owners);
-  }
-
-  private row(id: string): TableNode {
-    const root = this.builder.read(ROOT_ID);
-    const row = root?.rootId === id ? root : this.builder.read(id);
-    return row ?? reject(id, "unknown element");
-  }
-
-  private append(parent: string, spec: { id: string; tag: string; props: JsonObject }): void {
-    this.builder.insertNode(parent, this.row(parent).children.length, spec);
   }
 
   private variable(parent: string, index: number, use: VariableUse, type?: "content"): string {
@@ -272,61 +265,51 @@ export class TemplateAuthor {
     return id;
   }
 
-  private range(first: string, last: string) {
-    const { parent, index } = this.builder.position(first);
-    const siblings = this.row(parent).children;
-    const end = siblings.indexOf(last);
-    if (end < index) reject([first, last], "select adjacent siblings in document order");
-    return { parent, index, ids: siblings.slice(index, end + 1) };
-  }
-
-  private enclosing(id: string, tags: readonly string[]): string | undefined {
-    for (let row = this.row(id); row.parentId !== null; row = this.row(row.parentId))
-      if (tags.includes(row.tag)) return row.id;
-    return undefined;
-  }
-
-  private addresses(id: string): Set<string> {
-    const table = this.builder.current();
-    const out = new Set<string>();
-    const visit = (row: TableNode): void => {
-      out.add(row.id);
-      children(table, row.id).forEach(visit);
-    };
-    visit(this.row(id));
-    return out;
-  }
-
-  /** Content written inside the answer of a linked use or isolated region belongs to that owner. */
-  private inputAt(site: string, path: string): { input: TemplateInput; scope: string } {
+  /**
+   * The inputs behind a marked site. A site in a repetition stands for every item it shows, and
+   * content written inside an answer belongs to the owner of that answer.
+   */
+  private inputsAt(site: string, path: string): MarkedInput[] {
     const row = this.row(site);
-    const target = row.tag === TAGS.binding ? prop(row, "element") : site;
-    const owner = scopeOwner((id) => this.row(id), this.builder.read(target) ? target : ROOT_ID);
-    const scope = owner === ROOT_ID ? undefined : owner;
-    const { scopes } = projectTemplate(this.builder.current(), this.schema, this.owners);
-    const found = scopes.find(({ instance }) => instance.at(-1) === scope);
-    const input = found?.inputs.find((candidate) => candidate.path === path);
-    if (input === undefined) reject(site, `${path}: the selection has no input`, path);
-    return { input, scope: scope ?? ROOT_ID };
+    const element = row.tag === TAGS.binding ? prop(row, "element") : site;
+    const scopes = stagedScopes(this.builder.current(), this.schema, this.owners);
+    const targets = this.store.targets(this.builder.read(element) ? element : ROOT_ID, path);
+    return targets.map((target) => {
+      const owner = target.scope === ROOT_ID ? undefined : target.scope;
+      const found = scopes.find(({ instance }) => instance.at(-1) === owner);
+      const input = found?.inputs.find((candidate) => candidate.path === target.path);
+      if (input === undefined) reject(site, `${path}: the selection has no input`, path);
+      return { ...target, input };
+    });
   }
 
-  private carriers(scope: string, tag: string): TableNode[] {
-    return carriers(this.authoring, scope, tag);
+  /** The marked inputs that still need the value. An existing answer has to equal it. */
+  private unanswered(
+    site: string,
+    path: string,
+    value: JsonValue,
+    read: (value: JsonValue) => JsonValue | undefined,
+  ): MarkedInput[] {
+    return this.inputsAt(site, path).filter(({ input }) => {
+      if (!["answered", "fixed", "computed"].includes(input.state)) return true;
+      const current = input.value === undefined ? undefined : read(input.value);
+      if (current === undefined || !sameValue(current, value))
+        reject(
+          input.sites,
+          `${path}: ${JSON.stringify(value)} differs from the current value`,
+          path,
+        );
+      return false;
+    });
   }
 
-  private addAnswer(scope: string, path: string, carrier: JsonObject): string {
-    return addAnswer(this.authoring, scope, path, carrier);
-  }
-
-  private write(scope: string, path: string, value: JsonValue | undefined): void {
-    refuseComputed(this.authoring, scope, path);
-    writeAnswer(this.authoring, scope, path, value);
+  private row(id: string): TableNode {
+    return this.store.row(id);
   }
 }
 
-/** The path already has a value that selected content has to equal. */
-function settled({ state }: TemplateInput): boolean {
-  return state === "answered" || state === "fixed" || state === "computed";
+interface MarkedInput extends AnswerTarget {
+  readonly input: TemplateInput;
 }
 
 function useProps({ path, type, contract }: VariableUse): JsonObject {

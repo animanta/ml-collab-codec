@@ -1,6 +1,6 @@
 # Native templates and semantic actions
 
-This guide describes the earlier component-first elements, which still provide repetition. New work uses [template variables and linked uses](template-variables.md) with [conditions](template-conditions.md), the native format of the [document-derived template design](design/document-derived-templates.md). These elements are removed as their replacements land. Changed template APIs and formats break compatibility. Update this guide and its examples as replacements land.
+This guide describes the earlier component-first elements, which remain until their removal in [#80](https://github.com/animanta/ml-collab-codec/issues/80). New work uses [template variables and linked uses](template-variables.md) with [conditions](template-conditions.md) and [collections](template-collections.md), the native format of the [document-derived template design](design/document-derived-templates.md). These elements are removed as their replacements land. Changed template APIs and formats break compatibility. Update this guide and its examples as replacements land.
 
 Add `compositionComponents` to the host schema and permit definition and occurrence
 nodes where the host accepts template metadata. Definitions contain fixed fragment

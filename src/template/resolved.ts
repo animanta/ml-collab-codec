@@ -5,11 +5,12 @@ import type { ConditionResult } from "./evaluator.ts";
 import { readsOf } from "./expression.ts";
 import type { Expression, TemplateRead } from "./expression.ts";
 import { within } from "./format.ts";
+import type { Interface } from "./interface.ts";
 import type { TemplateOwner } from "./owners.ts";
 
 export interface TemplateInput {
   readonly path: string;
-  /** The merged contract, or undefined for document content. */
+  /** The merged contract, or undefined for document content and collections. */
   readonly contract: JsonObject | undefined;
   /**
    * Variables, bindings, choices, conditional regions and computed values that use the path.
@@ -30,6 +31,8 @@ export interface TemplateInput {
   readonly computed?: TemplateComputation;
   /** Other documents that own this input, a member of it or an object that contains it. */
   readonly owners?: readonly TemplateOwner[];
+  /** IDs of the items in stored order, when the input is a collection that has been supplied. */
+  readonly items?: readonly string[];
   /** Required members still absent from a partly supplied object. */
   readonly missing?: readonly string[];
   /** Every use is a property that the host lets a document omit. */
@@ -74,6 +77,12 @@ export interface Slot {
   shown: boolean;
 }
 
+/** A supplied collection. Every repetition that shows it shares the same items. */
+export interface Collection {
+  readonly row: TableNode;
+  readonly items: readonly Resolved[];
+}
+
 /** A path in the scope that reads it. */
 interface Source {
   readonly scope: Resolved;
@@ -97,11 +106,15 @@ export interface Computation extends Sources {
 export interface Resolved {
   readonly id: string;
   readonly outer: Resolved | undefined;
+  /** The collection item that a repetition shows together with values it shares outward. */
+  readonly item?: Resolved;
+  readonly model: Interface;
+  readonly collections: Map<string, Collection>;
   /** What `from: "document"` reads. An isolated region stands in for the document. */
   readonly base: Resolved;
   readonly links: readonly { readonly path: string; readonly to: string }[];
   /** Raw values by path, with the answer, connection or owner that supplies each. */
-  readonly supplied: ReadonlyMap<string, { readonly value: JsonValue; readonly at: string }>;
+  readonly supplied: Map<string, { readonly value: JsonValue; readonly at: string }>;
   inputs: ReadonlyMap<string, Omit<TemplateInput, "dormant">>;
   values: JsonObject;
   owners: readonly TemplateOwner[];
@@ -132,9 +145,9 @@ export function available({ state }: Pick<TemplateInput, "state">): boolean {
 /** Follow connections outward to the scope that holds the answer. */
 function ownerOf(scope: Resolved, path: string): TemplateInputAddress {
   const link = scope.links.find((candidate) => within(path, candidate.path));
-  return link === undefined || scope.outer === undefined
-    ? { instance: scope.instance, path }
-    : ownerOf(scope.outer, link.to + path.slice(link.path.length));
+  if (link !== undefined && scope.outer !== undefined)
+    return ownerOf(scope.outer, link.to + path.slice(link.path.length));
+  return { instance: (scope.item ?? scope).instance, path };
 }
 
 /** What an evaluated expression read, and what its result depends on. */
@@ -176,21 +189,28 @@ export function missingAnswers(sources: readonly Source[]): TemplateInputAddress
       return missing({ scope: scope.outer, path: link.to + path.slice(link.path.length) });
     const computation = scope.computations.get(path);
     return computation === undefined
-      ? [{ instance: scope.instance, path }]
+      ? [{ instance: (scope.item ?? scope).instance, path }]
       : distinct(computation.waiting.flatMap(missing));
   };
   return distinct(sources.flatMap(missing));
 }
 
 /** Record that a path is in use, here and at every scope that supplies it. */
-export function markLive(scope: Resolved, path: string): void {
-  if (scope.live.has(path)) return;
-  scope.live.add(path);
-  for (const computation of scope.computations.values())
-    if (within(path, computation.path) || within(computation.path, path))
-      for (const source of computation.live) markLive(source.scope, source.path);
-  if (scope.outer === undefined) return;
+export function markLive(scope: Resolved, path: string, needed = false): void {
+  const { item, outer } = scope;
+  if (item === undefined) {
+    if (scope.live.has(path) && (!needed || scope.needed.has(path))) return;
+    scope.live.add(path);
+    if (needed) scope.needed.add(path);
+    for (const computation of scope.computations.values())
+      if (within(path, computation.path) || within(computation.path, path))
+        for (const source of computation.live) markLive(source.scope, source.path);
+  } else if (!scope.links.some((link) => within(path, link.path))) {
+    markLive(item, path, needed);
+    return;
+  }
+  if (outer === undefined) return;
   for (const link of scope.links)
-    if (within(path, link.path)) markLive(scope.outer, link.to + path.slice(link.path.length));
-    else if (within(link.path, path)) markLive(scope.outer, link.to);
+    if (within(path, link.path)) markLive(outer, link.to + path.slice(link.path.length), needed);
+    else if (within(link.path, path)) markLive(outer, link.to);
 }

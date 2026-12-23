@@ -2,6 +2,7 @@ import { ROOT_ID, TEXT_TAG, children, textOf } from "../core/table.ts";
 import type { Table, TableNode } from "../core/table.ts";
 import { TAGS, reject } from "./format.ts";
 import type { CapturedPart, ContentPosition } from "./match-types.ts";
+import { scopeOwner } from "./isolation.ts";
 import { placeKey } from "./units.ts";
 import type { SequenceReader } from "./sequence.ts";
 import type { Sequence } from "./units.ts";
@@ -28,6 +29,9 @@ export class Places {
   /** The content that a row's children belong to. A region is part of the element around it. */
   around(id: string): Sequence {
     let row = this.row(id);
+    const owner = this.table.get(scopeOwner((at) => this.table.get(at), row.id));
+    if (owner?.tag === TAGS.repeat || owner?.tag === TAGS.item)
+      reject(id, "content that a collection repeats cannot be matched yet");
     while (row.tag === TAGS.region && row.parentId !== null) row = this.row(row.parentId);
     if (!holder(row) || row.tag === TAGS.variable)
       reject(id, `<${row.tag}> holds no document content`);
@@ -95,7 +99,8 @@ export class Places {
   containers(id: string, from: number, to: number): string[] {
     const out: string[] = [];
     const visit = (row: TableNode): void => {
-      if (row.tag === TEXT_TAG || this.hidden(row)) return;
+      if (row.tag === TEXT_TAG || row.tag === TAGS.repeat || row.tag === TAGS.collection) return;
+      if (this.hidden(row)) return;
       if (holder(row) && row.children.length > 0) out.push(row.id);
       for (const child of children(this.table, row.id)) visit(child);
     };

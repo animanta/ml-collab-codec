@@ -60,9 +60,9 @@ export function* templatePathRows(table: Table, path: string): IterableIterator<
     (`${value}.`.startsWith(`${path}.`) || `${path}.`.startsWith(`${value}.`));
   for (const row of table.values()) {
     if (!row.tag.startsWith("template")) continue;
-    const { path: own, to, when, expression } = row.props;
+    const { path: own, to, over, when, expression } = row.props;
     const reads = [...expressionReads(when), ...expressionReads(expression)];
-    if ([own, to, optionPath(table, row), ...reads].some(related)) yield row;
+    if ([own, to, over, optionPath(table, row), ...reads].some(related)) yield row;
   }
 }
 
@@ -104,7 +104,9 @@ function read(table: Table, target: ActionRead): string {
         .map(({ id, props }) =>
           canonicalJson([
             id,
-            ...["path", "to", "when", "expression", "option"].map((name) => props[name] ?? null),
+            ...["path", "to", "over", "when", "expression", "option"].map(
+              (name) => props[name] ?? null,
+            ),
           ]),
         )
         .sort(),

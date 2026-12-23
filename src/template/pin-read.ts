@@ -11,7 +11,7 @@ import { TAGS, TemplateError, reject, within } from "./format.ts";
 import type { TemplateDiagnostic, TemplateSchema } from "./format.ts";
 import { contractAt, inferInterface } from "./interface.ts";
 import type { Interface } from "./interface.ts";
-import { collectBindings } from "./isolate.ts";
+import { AnswerStore } from "./answer-store.ts";
 import { keepContracts, outermost } from "./keep-contracts.ts";
 import { isIsolated, scopeOwner } from "./isolation.ts";
 import type { PinnedReference } from "./owners.ts";
@@ -23,6 +23,9 @@ import type { Resolver } from "./resolve.ts";
 import { canonicalRegion, regionTable } from "./rewrite.ts";
 import { pathOf } from "./rows.ts";
 import type { ScopeReader } from "./scope.ts";
+
+/** Whatever holds answers. The items of a collection are answers too. */
+const STORED: ReadonlySet<string> = new Set([TAGS.answer, TAGS.owner, TAGS.collection]);
 
 /**
  * Read the structure of one region from its document: content, contracts, defaults and fixed
@@ -82,7 +85,7 @@ class Extraction {
     const { table, schema, region, draft, newId } = this;
     const home = scopeOwner((id) => table.get(id), region);
     if (!isIsolated(table.get(region))) {
-      collectBindings(draft, table, region);
+      new AnswerStore(draft, newId).collectBindings(region);
       draft.set(region, "isolated", true);
       collectPins(draft, schema, newId, region);
     }
@@ -90,7 +93,7 @@ class Extraction {
     const { reader } = this.resolver();
     this.checkBorder(reader, home);
     const inner = inferInterface(reader.contributions(region), schema.host.definitions);
-    keepContracts(draft, this.before.model(home), inner, region);
+    keepContracts(draft, this.before.interfaces.model(home), inner, region);
     this.exposeInputs();
     const result = draft.current();
     for (const pin of pinsOf(result))
@@ -114,20 +117,22 @@ class Extraction {
 
   private removeAnswers(id: string): void {
     for (const row of children(this.draft.current(), id))
-      if (row.tag === TAGS.answer || row.tag === TAGS.owner) this.draft.deleteNode(row.id);
+      if (STORED.has(row.tag)) this.draft.deleteNode(row.id);
       else this.removeAnswers(row.id);
   }
 
   private checkBorder(reader: ScopeReader, home: string): void {
     const crossings = reader.crossings.filter(({ from }) => from.includes(this.region));
     // There the document's inputs and the region's own differ, so they cannot become one scope.
-    const distant = this.table.get(home)?.tag === TAGS.use ? reader.documentReads(this.region) : [];
+    const around = this.table.get(home)?.tag;
+    const shown = around === TAGS.use || around === TAGS.repeat || around === TAGS.item;
+    const distant = shown ? reader.documentReads(this.region) : [];
     const found: TemplateDiagnostic[] = [
       ...crossings.flatMap(({ at, message }) => at.map((site) => ({ at: site, message }))),
       ...distant.map(({ at, path }) => ({
         at,
         path,
-        message: `${path}: this condition reads the document past a linked use`,
+        message: `${path}: this condition reads the document past a linked use or a collection item`,
       })),
     ];
     if (found.length > 0) throw new TemplateError(found);
@@ -145,7 +150,7 @@ class Extraction {
     );
     for (const row of rows) {
       if (row.id === region || !isIsolated(row)) continue;
-      const model = this.resolver().model(row.id);
+      const model = this.resolver().interfaces.model(row.id);
       const open = outermost([...model.paths.values()].flat()).filter(
         (path) => !settled(model, path),
       );
@@ -170,7 +175,7 @@ class Extraction {
   private expose(use: TableNode): void {
     const resolver = this.resolver();
     const { reader } = resolver;
-    const model = resolver.model(use.id);
+    const model = resolver.interfaces.model(use.id);
     const linked = reader.carriers(use.id).connections.map((row) => pathOf(row));
     const owner = scopeOwner((id) => this.draft.read(id), use.parentId ?? ROOT_ID);
     const taken = reader.contributions(owner).map(({ path }) => path);
@@ -191,7 +196,7 @@ class Extraction {
     };
     for (const path of outermost([...model.paths.values()].flat())) {
       const contract = contractAt(model, path);
-      const earlier = contractAt(this.before.model(use.id), path);
+      const earlier = contractAt(this.before.interfaces.model(use.id), path);
       if (earlier !== undefined && canonicalJson(earlier) !== canonicalJson(contract ?? null))
         reject(
           use.id,

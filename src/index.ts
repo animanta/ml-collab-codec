@@ -252,23 +252,9 @@ export type { CompositionPath } from "./composition/identity.ts";
 export { defineTemplateSchema, TemplateError } from "./template/format.ts";
 export type { TemplateDiagnostic, TemplateSchema } from "./template/format.ts";
 export { projectTemplate } from "./template/projection.ts";
-export type { TemplateProjection, TemplateScope } from "./template/project.ts";
+export type { TemplateProjection, TemplateScope } from "./template/projection.ts";
 export { matchTemplates } from "./template/match.ts";
-export type {
-  Applicability,
-  CapturedPart,
-  ContentPosition,
-  MatchCapture,
-  MatchConflict,
-  MatchOptions,
-  MatchPlace,
-  MatchedInput,
-  SourceVariable,
-  TemplateDefinition,
-  TemplateMatch,
-  TemplateMatches,
-  TemplateMismatch,
-} from "./template/match-types.ts";
+export type * from "./template/match-types.ts";
 export { proposeRepairs, repairMatch } from "./template/repair.ts";
 export type * from "./template/repair-types.ts";
 export { copyMatch, linkMatch } from "./template/link.ts";
@@ -288,6 +274,8 @@ export type { IsolationChoice } from "./template/isolate.ts";
 export { TemplateAuthor } from "./template/author.ts";
 export type { ChoiceUse, TemplateAlternative } from "./template/author-derive.ts";
 export type { TextRange, VariableUse } from "./template/author.ts";
+export { CollectionAuthor } from "./template/collection-author.ts";
+export type { CollectionAddress, ItemOrder, RepeatOptions } from "./template/collection-author.ts";
 export { templateValidator } from "./template/admission.ts";
 export { planTemplateRename } from "./template/rename.ts";
 export { editsOnlyAnswers, previewTemplateImpact } from "./template/review.ts";

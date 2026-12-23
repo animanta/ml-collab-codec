@@ -4,6 +4,7 @@ import { children } from "../core/table.ts";
 import type { Table, TableNode } from "../core/table.ts";
 import type { JsonValue } from "../core/types.ts";
 import { isJsonObject } from "../core/types.ts";
+import { AnswerStore } from "./answer-store.ts";
 import { scalarText } from "./answers.ts";
 import { Transplant } from "./transplant.ts";
 import { overlaps } from "./computed.ts";
@@ -14,6 +15,7 @@ import { inferInterface } from "./interface.ts";
 import type { OwnerReads } from "./owners.ts";
 import { Projector } from "./project.ts";
 import type { Resolved } from "./resolved.ts";
+import { distributeCollections } from "./collection-copy.ts";
 import { keepContracts, objectOf, outermost, pruneMembers } from "./keep-contracts.ts";
 import { pathOf, prop } from "./rows.ts";
 import { ScopeReader } from "./scope.ts";
@@ -48,9 +50,12 @@ export function isolateRegion(
   const projector = new Projector(before, schema.host, owners, region);
   const keys = projector.keyCrossings(projector.document());
   const home = scopeOwner((id) => before.get(id), region);
+  const around = before.get(home)?.tag;
+  if (around === TAGS.repeat || around === TAGS.item)
+    reject([region, home], "a region inside a repetition or an item cannot be isolated");
   const scope = projector.resolved(home) ?? reject(region, "this region is never shown");
 
-  collectBindings(builder, before, region);
+  new AnswerStore(builder, newId).collectBindings(region);
   builder.set(region, "isolated", true);
   collectPins(builder, schema, newId, region);
   const reader = new ScopeReader(builder.current(), schema.host);
@@ -89,7 +94,7 @@ export function isolateRegion(
   if (problems.length > 0) throw new TemplateError(problems);
 
   distribute(builder, schema, newId, split);
-  const model = projector.resolver.model(home);
+  const model = projector.resolver.interfaces.model(home);
   const definitions = schema.host.definitions;
   keepContracts(builder, model, inferInterface(split.inner, definitions), region);
   if (copying) return;
@@ -109,18 +114,6 @@ interface Split {
   readonly links: readonly TableNode[];
   /** Inputs of linked uses that repeat the region with their own answers. */
   readonly repeats: readonly { readonly path: string; readonly use: string }[];
-}
-
-/** A binding may be stored anywhere in its scope. Isolation needs it beside its element. */
-export function collectBindings(builder: ChangeBuilder, table: Table, region: string): void {
-  const inside = (id: string): boolean => {
-    for (let row = table.get(id); row !== undefined; row = table.get(row.parentId ?? ""))
-      if (row.id === region) return true;
-    return false;
-  };
-  for (const row of table.values())
-    if (row.tag === TAGS.binding && !inside(row.id) && inside(prop(row, "element")))
-      builder.moveNode(row.id, region, builder.read(region)?.children.length ?? 0);
 }
 
 /** Linked uses of the regions that share a scope with this one. */
@@ -210,6 +203,10 @@ function distribute(
       if (value !== undefined) add(path, carrierOf(value));
     }
   }
+  distributeCollections(builder, schema, newId, region, scope.collections, scope.id, {
+    needs: (path) => inner.some((use) => overlaps(use.path, path)),
+    shares: (path) => outer.some((use) => overlaps(use.path, path)),
+  });
   // Outside, the value stays computed. The region keeps the value it has now.
   for (const { path, value } of scope.computations.values())
     if (value !== undefined && !inner.some((use) => use.computed === true && use.path === path))

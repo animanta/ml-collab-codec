@@ -1102,6 +1102,14 @@ before any input is answered. A read names its scope and never falls back to an
 outer input with the same path. Leaving a region out keeps its answers and their
 identity. Integers and decimals compare exactly. A `number` contract is refused.
 
+### Collections
+
+[Collections](template-collections.md) defines repeated content and the stored items.
+Every repetition of a collection shows the same items, whose IDs persist through edits, moves
+and undo. Items share one contract merged from all of those places, and a conflict names both
+uses. A collection that was never supplied is unanswered. An empty one is complete. A value
+of the enclosing scope reaches an item only through a connection.
+
 ### Choices and computed values
 
 [Choices and computed values](template-choices.md) defines both and the reasons. The alternatives

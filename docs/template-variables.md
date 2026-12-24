@@ -8,6 +8,37 @@ native format chosen for the [document-derived templates](design/document-derive
 repeat content for ordered items. See the
 [implementation inventory](../PLANS.md#document-derived-templates) for the remaining work.
 
+## Start with one value
+
+An ordinary document is already a template root. To make a number in a
+sentence editable, mark it where it appears. This is a complete stored
+document for the agreement schema below.
+
+```html
+<agreement id="a">
+  <p id="p">Due in <templateVariable id="v" path="terms.days" type="integer" /> days</p>
+  <templateAnswer id="y" path="terms.days" value="30" />
+</agreement>
+```
+
+The reader sees **Due in 30 days**. The variable says where to display
+`terms.days`. The answer records the current value of that input. The link
+between them is the path in its owning scope. The IDs identify individual
+elements. Ten uses of this path in the same scope share one value. An input
+can have no answer, for example while filling is in progress. Capturing 30
+does not make it a default or a fixed constraint.
+
+For a string, put the text inside the answer, as in
+`<templateAnswer id="a1" path="line">Can you see me?</templateAnswer>`.
+Whitespace inside that text belongs to the value. To make an existing phrase
+a variable programmatically, call `TemplateAuthor.markText` once. It creates
+the variable and retains the selected text as the answer in the same edit.
+
+Use a region only when you want to identify a range, reuse it, or govern it
+with a condition. **A normal region appears in the document. A linked use
+adds another appearance.** To fill just the original, supply its answer
+in the document scope and omit the linked use.
+
 ## Set up a host format
 
 `defineTemplateSchema` takes the host's own schema definition and returns two
@@ -20,6 +51,13 @@ Install `templateValidator(schema)` as an authority validator beside the
 after `bun run build`.
 
 ## Stored format
+
+### One clause, two appearances
+
+Here the same number appears both in prose and in the required integer
+property `deadline.days`. A childless deadline cannot contain a variable.
+The nearby `templateBinding` names its target by ID and supplies that property
+from the same path. The host property gives the path its integer type.
 
 ```html
 <agreement id="a">
@@ -35,18 +73,53 @@ after `bun run build`.
 </agreement>
 ```
 
+The projected document has four elements inside the agreement. Insignificant
+indentation is omitted here.
+
+```html
+<agreement id="a">
+  <p id="p">Due in 30 days</p>
+  <deadline id="d" days="30" />
+  <p id="u/p">Due in 45 days</p>
+  <deadline id="u/d" days="45" />
+</agreement>
+```
+
+- Region `r` groups the original paragraph and deadline. Both read the
+  document's answer `y` (30). Naming a region creates no new value scope.
+- Use `u` follows the structure of `r`. Its own answer `x` (45) supplies both
+  the repeated text and property. Removing `y` leaves the original unanswered.
+- To share the document's value instead, **replace** `x` inside `u` with
+  `<templateConnection id="x" path="terms.days" to="terms.days" />`.
+  The left path belongs to the use, the right to its enclosing scope. Both
+  clauses now show 30 and follow later edits together, even if connected
+  before the first value is supplied.
+
+A document can contain several regions. The reference selects exactly one
+by ID. Display names may repeat. Duplicate IDs are invalid and an unresolved
+region reference fails projection. A use accepts answers, connections, external
+owners and collections. Additional paragraphs or other structural overrides
+are invalid. Edit the source to change every linked appearance, or make an
+[independent copy](template-regions.md) to change just one. An answer for an
+unused path adds no visible content.
+
+## Which element do I need?
+
+Use the first two elements below for ordinary text. Choose the others only
+when the relationship calls for them.
+
 | Element              | Meaning                                                                                                                                                                  |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `templateVariable`   | Shows the answer at `path` as text. With `type="content"` it shows document nodes.                                                                                       |
-| `templateBinding`    | Supplies one `property` of the `element` with that ID. The element itself holds no value.                                                                                |
-| `templateAnswer`     | The only stored copy of an answer. It is a child of the document root, a linked use or an isolated region.                                                               |
+| `templateAnswer`     | Stores a current input value on the document root, linked use, isolated region or collection item that owns it.                                                          |
+| `templateBinding`    | Reads a path into one property of the target element. Its other properties stay on that element.                                                                         |
 | `templateRegion`     | Names a range of siblings. It changes no binding unless it is [isolated](template-regions.md). A `when` [condition](template-conditions.md) decides whether it is shown. |
-| `templateUse`        | Repeats a region of the same document with its own answers.                                                                                                              |
+| `templateUse`        | Adds an appearance of a region with its own inputs. It can also use a pinned region.                                                                                     |
 | `templateConnection` | Lets the input `path` of a linked use share the variable `to` of the enclosing scope, answered or not.                                                                   |
 | `templateChoice`     | Holds regions as alternatives, each named by its `option`. See [choices](template-choices.md).                                                                           |
 | `templateComputed`   | Derives the input at `path` from other inputs. See [computed values](template-choices.md#compute-a-value).                                                               |
-| `templateOwner`      | Takes the input `path` from another document at an exact revision. See [shared values](shared-values.md).                                                                |
-| `templatePin`        | Holds a region of another document at an exact revision, without answers. See [pinned regions](pinned-regions.md).                                                       |
+| `templateOwner`      | Reads a [shared value](shared-values.md) from another document at an exact revision.                                                                                     |
+| `templatePin`        | Stores a [snapshot of structure](pinned-regions.md) without source answers. The pin itself is invisible. A use displays it with local values.                            |
 
 An answer uses one carrier: child text for a string, child nodes for content,
 `value` for a number or boolean, and `data` for an array or object.
@@ -54,6 +127,15 @@ An answer uses one carrier: child text for a string, child nodes for content,
 Variables and bindings accept `type` and a `contract` with further JSON Schema
 facts. A `default` in a contract stays overridable. A `const` is fixed, and a
 different answer is refused. Neither is ever derived from a current answer.
+
+### When JSON appears
+
+The tagged serializer uses inert `application/json` blocks for structured
+properties. These include a variable’s schema constraints (`contract`), a
+region’s condition (`when`), a calculation (`expression`) and an object or
+array supplied as one answer (`data`). Even a simple predicate uses this
+encoding today. Codec evaluates the declared operators. It never executes
+the block as JavaScript. Neither agreement example requires a JSON block.
 
 ## Author, fill and preview
 

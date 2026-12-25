@@ -22,7 +22,15 @@ that consumer's repository.
 
 [Target behavior](docs/design/document-derived-templates.md) · [Acceptance scenarios](docs/acceptance.md#document-derived-template-scenarios) · Delivery tracker [#82](https://github.com/animanta/ml-collab-codec/issues/82)
 
-**Overall status: every outcome below is delivered and verified in Codec.** Moving
+**Next authoring language — pending implementation.** The
+[language design and delivery checks](docs/design/template-language.md#delivery-checks)
+cover inline values, automatically available elements, structured arguments,
+readable expressions, effective schemas for agents and integration with matching.
+All checks apply even if delivered in slices. The exploratory
+[computation addendum](docs/design/template-computation-addendum.md) is outside this scope.
+
+**Existing semantic implementation.** The matrix below records the delivered
+baseline. Its checks do not establish delivery of the new authoring language. Moving
 consumers in other repositories is open in [#92](https://github.com/animanta/ml-collab-codec/issues/92).
 The earlier `composition*` elements and their API are removed. Replace changed
 template contracts directly. No old template support or migration work is

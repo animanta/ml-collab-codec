@@ -2,6 +2,7 @@
 
 This is the target behavior for [templates](../specification.md#21-templates-and-guarded-semantic-actions). The guide to [template variables](../template-variables.md) and the guides it links describe the implementation. See the [implementation inventory](../../PLANS.md) for status.
 
+The [template authoring language](template-language.md) defines the next source format and its delivery checks.
 See [three worked examples and open decisions](template-examples.md) for the
 behavior required across host schemas.
 
@@ -71,6 +72,11 @@ Keep structural fit, answer completeness and applicability independent. An exact
 The host chooses priority, fallback policy, external work and stopping conditions. Codec supports evaluating declared predicates over supplied facts, previewing edits, admission against current state and reversible document changes. A host can request repair alone, semantic conversion alone when lossless, or conversion after accepting repairs. Preserve existing semantic relationships and external references or report why the conversion is unsafe.
 
 ### Screenplay acceptance scenario
+
+This fixture exercises two possible host decisions with deterministic results.
+Duration constrains eligibility only. A person or agent can decline either route,
+restructure a shot, change prompts or rewrite dialogue and query again. See
+[recognition and creative work](template-language.md#recognition-and-creative-work).
 
 1. A plain scene fits the audio preparation template. Apply it to that scene, retaining script identity. The host obtains audio and records a measured duration in integer milliseconds against the exact script and voice inputs.
 2. Query the preferred set for joint video and audio generation. An unknown duration leaves the candidate pending. A duration of 15000 passes the inclusive limit. A duration of 15001 rules it out. In this example the host waits for a measurement before falling back.

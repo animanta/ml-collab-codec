@@ -1063,7 +1063,8 @@ foreign edits and avoid treating equal values as proof of common authorship.
 ## 21. Templates and guarded semantic actions
 
 The [document-derived template contract](design/document-derived-templates.md)
-governs template authoring and reuse. A document serves as an implicit root. Optional
+governs template authoring and reuse. The [authoring language](design/template-language.md)
+defines the target source syntax and inferred vocabulary. A document serves as an implicit root. Optional
 named regions identify reusable content. Infer the typed interface from native
 uses, preserving dotted paths and item identity. Naming, isolation and reuse
 are independent operations. Within one document, linked uses follow edits to their

@@ -1,8 +1,9 @@
 # Template variables and linked uses
 
 Mark a value in an ordinary document as a variable, reuse a region of the same
-document, and preview either change before accepting it. This guide defines the
-native format chosen for the [document-derived templates](design/document-derived-templates.md).
+document, and preview either change before accepting it. This guide describes the
+current package. The [proposed authoring language](design/template-language.md)
+uses different syntax and awaits implementation.
 [Conditions and exact decimals](template-conditions.md) extend it, and
 [matching](template-matching.md) finds a template in existing content. [Collections](template-collections.md)
 repeat content for ordered items. See the

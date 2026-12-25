@@ -2,7 +2,9 @@
 
 Use [matching](template-matching.md) to decide which tool a document is ready for, and give
 that tool its inputs. This guide follows a screenplay through audio, video and lip-sync. The
-tools are deterministic stand-ins, so nothing is paid for.
+tools are deterministic stand-ins, so nothing is paid for. The example host
+chooses a route to exercise each tool. Duration alone cannot decide how to
+produce a scene. An author may revise the scene and try a different plan.
 
 Run the complete example with `node examples/template-screenplay.mjs` after `bun run build`.
 The templates are in `examples/lib/screenplay-templates.mjs` and the host in

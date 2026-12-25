@@ -33,6 +33,7 @@ guides own their presentation and visual references.
 - [Acceptance inventory](acceptance.md) defines observable outcomes.
   [Collaboration acceptance](acceptance-collaboration.md) and
   [library acceptance](acceptance-library.md) provide the detailed scenarios.
+- [Template authoring language](design/template-language.md) (target syntax and derived schemas)
 - [Document-derived templates and staged matching](design/document-derived-templates.md)
 - [Template composition, data and actions](proposals/template-proposal-composition-data-and-operations.md)
   defines persistent interfaces, repetition and guarded consequences.
